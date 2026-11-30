@@ -1,5 +1,7 @@
 # `laplaceliu/tycho_3d`
 
+> Part of the [Tycho](https://github.com/tycho-mbt/tycho) graphics stack — mounted there as the `3d/` submodule.
+
 three.js-inspired pure-MoonBit 3D rendering library over `laplaceliu/tycho`
 (RHI), `laplaceliu/tycho_math`, and `laplaceliu/tycho_geometry`.
 
@@ -216,12 +218,12 @@ scene.set_local_bounds(node, renderer.mesh_bounds(mesh))
 renderer.render_swapchain(sc, scene, camera_node)
 ```
 
-See [`examples/3d/hello`](../examples/3d/hello) for the smallest complete scene
-written with this layer, [`examples/3d/showcase`](../examples/3d/showcase) for
-the full PBR showcase, [`examples/3d/batch-lod-bvh`](../examples/3d/batch-lod-bvh)
+See [`examples/3d/hello`](https://github.com/tycho-mbt/examples/tree/main/3d/hello) for the smallest complete scene
+written with this layer, [`examples/3d/showcase`](https://github.com/tycho-mbt/examples/tree/main/3d/showcase) for
+the full PBR showcase, [`examples/3d/batch-lod-bvh`](https://github.com/tycho-mbt/examples/tree/main/3d/batch-lod-bvh)
 for the three.js `webgl_batch_lod_bvh` port (shared LOD specs, per-instance
 tint, BVH picking over 4096 instances), and
-[`examples/3d/iridescence-lamp`](../examples/3d/iridescence-lamp) for the
+[`examples/3d/iridescence-lamp`](https://github.com/tycho-mbt/examples/tree/main/3d/iridescence-lamp) for the
 three.js `webgl_loader_gltf_iridescence` port (binary glTF, HDR sky, physical
 glass).
 
@@ -338,5 +340,5 @@ Design notes:
 
 ```bash
 moon test --target native
-../tools/run-3d-gates.sh   # unit tests + the 3D examples on every ICD
+python tools/run-gates.py 3d   # from the meta-repo: unit tests + the 3D examples on every ICD
 ```
