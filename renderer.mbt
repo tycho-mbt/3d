@@ -3592,7 +3592,10 @@ fn Renderer3D::render_frame(
             0.0,
           ),
         )
-        self.taa_ubo.upload_floats(self.taa_writer.buffer(), TAA_FLOATS, -1)
+        // `upload_floats(payload, offset_bytes, count)`: the offset is in bytes.
+        // Passing the float count here put the whole UBO at byte 144 of a
+        // 144-byte buffer, which the backend rightly refused.
+        self.taa_ubo.upload_floats(self.taa_writer.buffer(), 0, TAA_FLOATS)
         cmd.transition_for_sampling(targets.depth)
         if !self.taa_valid {
           // The history target was never written; move it out of UNDEFINED so
@@ -3658,7 +3661,7 @@ fn Renderer3D::render_frame(
         self.ssao_writer.push_float(self.ssao_intensity)
         self.ssao_writer.push_float(self.ssao_bias)
         self.ssao_writer.push_float(0.0)
-        self.ssao_ubo.upload_floats(self.ssao_writer.buffer(), SSAO_FLOATS, -1)
+        self.ssao_ubo.upload_floats(self.ssao_writer.buffer(), 0, SSAO_FLOATS)
         // The depth attachment is still in DEPTH_STENCIL_ATTACHMENT layout
         // after the scene pass; move it to a sampled layout before the AO
         // shader reads it.
