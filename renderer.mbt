@@ -1675,7 +1675,7 @@ fn Renderer3D::update_bones(self : Renderer3D, scene : Scene) -> Unit raise {
   if self.bone_cursor > 0 {
     self.bone_ssbo.upload_floats(
       self.bone_scratch,
-      self.bone_cursor * 16, -1)
+      0, self.bone_cursor * 16)
   }
 }
 
@@ -1708,7 +1708,7 @@ fn Renderer3D::repack_materials(self : Renderer3D) -> Unit raise {
   if self.materials.length() > 0 {
     self.material_ssbo.upload_floats(
       self.material_writer.buffer(),
-      self.materials.length() * MATERIAL_FLOATS, -1)
+      0, self.materials.length() * MATERIAL_FLOATS)
   }
 }
 
