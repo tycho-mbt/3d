@@ -116,6 +116,10 @@ const FRAME_BYTES : Int = 272
 
 const FRAME_SLOT_BYTES : Int = 512
 
+// VkDrawIndexedIndirectCommand is five uint32 fields (indexCount, instanceCount,
+// firstIndex, vertexOffset, firstInstance), so indirect entries are 20 bytes apart.
+const DRAW_INDEXED_CMD_BYTES : Int = 20
+
 const SKY_FLOATS : Int = 20
 
 const SKY_BYTES : Int = 80
@@ -176,20 +180,20 @@ fn jitter_view_proj(
 priv struct FrameTargets {
   w : Int
   h : Int
-  depth : @tycho.Texture
-  hdr : @tycho.Texture
+  depth : @rhi.Texture
+  hdr : @rhi.Texture
   // Set when MSAA is on; `hdr` is the multisampled colour attachment.
-  hdr_resolve : @tycho.Texture?
+  hdr_resolve : @rhi.Texture?
   // Copy of the opaque colour sampled by the transmission pass.
-  scene_copy : @tycho.Texture
+  scene_copy : @rhi.Texture
   // SSAO raw + blurred results; present only when SSAO is enabled.
-  ao_a : @tycho.Texture?
-  ao_b : @tycho.Texture?
+  ao_a : @rhi.Texture?
+  ao_b : @rhi.Texture?
   // TAA ping-pong history, present only when TAA is enabled.
-  taa_a : @tycho.Texture?
-  taa_b : @tycho.Texture?
-  bloom_a : @tycho.Texture
-  bloom_b : @tycho.Texture
+  taa_a : @rhi.Texture?
+  taa_b : @rhi.Texture?
+  bloom_a : @rhi.Texture
+  bloom_b : @rhi.Texture
 }
 
 ///|
@@ -220,9 +224,9 @@ priv struct DrawBatch {
 ///|
 /// Per-mesh acceleration structure with the buffers its BLAS references.
 priv struct RtMesh {
-  blas : @tycho.AccelStruct
-  vbuf : @tycho.Buffer
-  ibuf : @tycho.Buffer
+  blas : @rhi.AccelStruct
+  vbuf : @rhi.Buffer
+  ibuf : @rhi.Buffer
 }
 
 ///|
@@ -249,7 +253,7 @@ priv struct SkinBinding {
 ///|
 /// A renderer-owned texture together with its bindless heap slot.
 priv struct GpuTexture {
-  tex : @tycho.Texture
+  tex : @rhi.Texture
   index : Int
 }
 
@@ -258,7 +262,7 @@ priv struct GpuTexture {
 /// position/colour vertices drawn through the shared `LineList` pipeline.
 /// The CPU copy is kept for line picking (segments have no BVH).
 priv struct GpuLines {
-  buffer : @tycho.Buffer
+  buffer : @rhi.Buffer
   cpu : @tgeo.LineData
   vertex_count : Int
   segment_count : Int
@@ -267,39 +271,39 @@ priv struct GpuLines {
 
 ///|
 pub struct Renderer3D {
-  priv dev : @tycho.Device
+  priv dev : @rhi.Device
   priv desc : RendererDesc
   priv msaa : Bool
   priv meshes : Array[GpuMesh]
   // Shared vertex/index arenas for the static batch cache.
-  priv mut vertex_arena : @tycho.Buffer
-  priv mut index_arena : @tycho.Buffer
+  priv mut vertex_arena : @rhi.Buffer
+  priv mut index_arena : @rhi.Buffer
   priv arena_floats : Array[Float]
   priv arena_indices : Array[UInt]
-  priv draw_count : @tycho.Buffer
+  priv draw_count : @rhi.Buffer
   // Skinned meshes use a 80-byte vertex stream and a separate pipeline.
-  priv mut skin_arena : @tycho.Buffer
+  priv mut skin_arena : @rhi.Buffer
   priv skin_floats : Array[Float]
-  priv skin_pipe : @tycho.Pipeline
-  priv skin_blend_pipe : @tycho.Pipeline
-  priv shadow_skin_pipe : @tycho.Pipeline
-  priv bone_ssbo : @tycho.Buffer
-  priv shadow_tiles_ssbo : @tycho.Buffer
+  priv skin_pipe : @rhi.Pipeline
+  priv skin_blend_pipe : @rhi.Pipeline
+  priv shadow_skin_pipe : @rhi.Pipeline
+  priv bone_ssbo : @rhi.Buffer
+  priv shadow_tiles_ssbo : @rhi.Buffer
   priv bone_scratch : FixedArray[Float]
   priv mut bone_cursor : Int
   priv skins : Array[SkinBinding]
   priv lod_specs : Array[LodSpec]
   // Morph meshes use a 72-byte stream; weights travel per draw.
-  priv mut morph_arena : @tycho.Buffer
+  priv mut morph_arena : @rhi.Buffer
   priv morph_floats : Array[Float]
-  priv morph_pipe : @tycho.Pipeline
-  priv morph_shadow_pipe : @tycho.Pipeline
+  priv morph_pipe : @rhi.Pipeline
+  priv morph_shadow_pipe : @rhi.Pipeline
   priv morph_weights : Array[(NodeId, Array[Float])]
   priv rt_supported : Bool
   priv mut rt_enabled : Bool
-  priv rt_pipe : @tycho.Pipeline?
-  priv rt_cull_pipe : @tycho.Pipeline?
-  priv mut rt_tlas : @tycho.AccelStruct?
+  priv rt_pipe : @rhi.Pipeline?
+  priv rt_cull_pipe : @rhi.Pipeline?
+  priv mut rt_tlas : @rhi.AccelStruct?
   priv rt_meshes : Array[RtMesh?]
   // Lazily built per-mesh picking BVHs, parallel to `meshes`. `None` until a
   // pointer ray first reaches that mesh.
@@ -307,23 +311,23 @@ pub struct Renderer3D {
   priv materials : Array[MaterialDesc]
   priv object_ring : @pool.FrameRing
   priv light_ring : @pool.FrameRing
-  priv frame_ubo : @tycho.Buffer
-  priv sky_ubo : @tycho.Buffer
-  priv material_ssbo : @tycho.Buffer
-  priv shadow_atlas : @tycho.Texture
-  priv shadow_sampler : @tycho.Sampler
-  priv env_sampler : @tycho.Sampler
-  priv linear_sampler : @tycho.Sampler
-  priv material_sampler : @tycho.Sampler
-  priv brdf_lut : @tycho.Texture
-  priv bindless : @tycho.BindlessHeap?
+  priv frame_ubo : @rhi.Buffer
+  priv sky_ubo : @rhi.Buffer
+  priv material_ssbo : @rhi.Buffer
+  priv shadow_atlas : @rhi.Texture
+  priv shadow_sampler : @rhi.Sampler
+  priv env_sampler : @rhi.Sampler
+  priv linear_sampler : @rhi.Sampler
+  priv material_sampler : @rhi.Sampler
+  priv brdf_lut : @rhi.Texture
+  priv bindless : @rhi.BindlessHeap?
   priv bindless_ok : Bool
-  priv white_tex : @tycho.Texture
-  priv flat_normal_tex : @tycho.Texture
+  priv white_tex : @rhi.Texture
+  priv flat_normal_tex : @rhi.Texture
   priv white_index : Int
   priv flat_normal_index : Int
   priv textures : Array[GpuTexture]
-  priv mut env_cube : @tycho.Texture
+  priv mut env_cube : @rhi.Texture
   priv mut env_sun : @tmath.Vec3
   priv mut env_intensity : Float
   priv mut owns_env : Bool
@@ -332,25 +336,25 @@ pub struct Renderer3D {
   priv mut background : @tmath.Vec4?
   // Linear / exp2 distance fog applied by the PBR fragment shader.
   priv mut fog : Fog?
-  priv shadow_pipe : @tycho.Pipeline
-  priv pbr_pipe : @tycho.Pipeline
-  priv pbr_blend_pipe : @tycho.Pipeline
-  priv pbr_transmission_pipe : @tycho.Pipeline
-  priv sky_pipe : @tycho.Pipeline
-  priv bloom_extract_pipe : @tycho.Pipeline
-  priv bloom_blur_pipe : @tycho.Pipeline
-  priv tonemap_srgb_pipe : @tycho.Pipeline
-  priv tonemap_linear_pipe : @tycho.Pipeline
+  priv shadow_pipe : @rhi.Pipeline
+  priv pbr_pipe : @rhi.Pipeline
+  priv pbr_blend_pipe : @rhi.Pipeline
+  priv pbr_transmission_pipe : @rhi.Pipeline
+  priv sky_pipe : @rhi.Pipeline
+  priv bloom_extract_pipe : @rhi.Pipeline
+  priv bloom_blur_pipe : @rhi.Pipeline
+  priv tonemap_srgb_pipe : @rhi.Pipeline
+  priv tonemap_linear_pipe : @rhi.Pipeline
   // Screen-space ambient occlusion (disabled unless `RendererDesc.ssao`).
   priv ssao : Bool
   priv mut ssao_radius : Float
   priv mut ssao_intensity : Float
   priv mut ssao_bias : Float
-  priv ssao_ubo : @tycho.Buffer
-  priv ssao_pipe : @tycho.Pipeline
-  priv ssao_blur_pipe : @tycho.Pipeline
+  priv ssao_ubo : @rhi.Buffer
+  priv ssao_pipe : @rhi.Pipeline
+  priv ssao_blur_pipe : @rhi.Pipeline
   priv ssao_writer : @tmath.GpuPackWriter
-  priv depth_sampler : @tycho.Sampler
+  priv depth_sampler : @rhi.Sampler
   // Temporal anti-aliasing state.
   priv taa : Bool
   priv mut taa_frame : Int
@@ -358,17 +362,17 @@ pub struct Renderer3D {
   priv mut taa_valid : Bool
   priv mut taa_read : Int
   priv mut prev_view_proj : @tmath.Mat4
-  priv taa_ubo : @tycho.Buffer
-  priv taa_pipe : @tycho.Pipeline
+  priv taa_ubo : @rhi.Buffer
+  priv taa_pipe : @rhi.Pipeline
   priv taa_writer : @tmath.GpuPackWriter
-  priv taa_sampler : @tycho.Sampler
+  priv taa_sampler : @rhi.Sampler
   priv gpu_culling : Bool
-  priv cull_pipe : @tycho.Pipeline?
-  priv pbr_cull_pipe : @tycho.Pipeline?
-  priv cull_vis : Array[@tycho.Buffer]
-  priv cull_cmds : Array[@tycho.Buffer]
-  priv line_pipe : @tycho.Pipeline
-  priv mut line_vbuf : @tycho.Buffer
+  priv cull_pipe : @rhi.Pipeline?
+  priv pbr_cull_pipe : @rhi.Pipeline?
+  priv cull_vis : Array[@rhi.Buffer]
+  priv cull_cmds : Array[@rhi.Buffer]
+  priv line_pipe : @rhi.Pipeline
+  priv mut line_vbuf : @rhi.Buffer
   priv mut line_capacity : Int
   priv line_floats : Array[Float]
   priv line_sets : Array[GpuLines]
@@ -378,7 +382,7 @@ pub struct Renderer3D {
   priv frame_writer : @tmath.GpuPackWriter
   priv sky_writer : @tmath.GpuPackWriter
   priv mut targets : FrameTargets?
-  priv mut present : @tycho.Texture?
+  priv mut present : @rhi.Texture?
   priv mut present_w : Int
   priv mut present_h : Int
   priv mut stats : RenderStats3D
@@ -421,18 +425,18 @@ fn byte_of(v : Int) -> Byte {
 
 ///|
 fn solid_texture(
-  dev : @tycho.Device,
+  dev : @rhi.Device,
   r : Int,
   g : Int,
   b : Int,
   a : Int,
   srgb : Bool,
-) -> @tycho.Texture raise {
+) -> @rhi.Texture raise {
   let bytes = Bytes::from_array([byte_of(r), byte_of(g), byte_of(b), byte_of(a)])
   dev.create_texture_format(
     1,
     1,
-    if srgb { @tycho.TextureFormat::RGBA8Srgb } else { @tycho.TextureFormat::RGBA8 },
+    if srgb { @rhi.TextureFormat::RGBA8Srgb } else { @rhi.TextureFormat::RGBA8 },
     bytes,
   )
 }
@@ -494,17 +498,17 @@ fn cull_pc_floats(
 ///|
 fn Renderer3D::bind_material_heap(
   self : Renderer3D,
-  cmd : @tycho.CommandBuffer,
-  pipe : @tycho.Pipeline,
+  cmd : @rhi.CommandBuffer,
+  pipe : @rhi.Pipeline,
 ) -> Unit {
   match self.bindless {
-    Some(h) => cmd.bind_bindless_heap(pipe, h)
+    Some(h) => cmd.bind_bindless_heap(pipe, h, 0)
     None => ()
   }
 }
 
 ///|
-fn Renderer3D::texture_of(self : Renderer3D, h : TextureHandle) -> @tycho.Texture {
+fn Renderer3D::texture_of(self : Renderer3D, h : TextureHandle) -> @rhi.Texture {
   let i = h.id()
   if i >= 0 && i < self.textures.length() {
     self.textures[i].tex
@@ -518,8 +522,8 @@ fn Renderer3D::texture_of(self : Renderer3D, h : TextureHandle) -> @tycho.Textur
 /// batch, falling back to the 1x1 white / flat-normal textures.
 fn Renderer3D::bind_material_textures(
   self : Renderer3D,
-  cmd : @tycho.CommandBuffer,
-  pipe : @tycho.Pipeline,
+  cmd : @rhi.CommandBuffer,
+  pipe : @rhi.Pipeline,
   material : Int,
 ) -> Unit {
   if self.bindless_ok {
@@ -627,31 +631,31 @@ fn Renderer3D::pack_material(self : Renderer3D, m : MaterialDesc) -> Unit {
 ///|
 /// Bake the split-sum GGX/visibility integral into a 64x64 RG16F texture:
 /// (A, B) per (NdotV, roughness) texel.
-fn create_brdf_lut(dev : @tycho.Device) -> @tycho.Texture raise {
+fn create_brdf_lut(dev : @rhi.Device) -> @rhi.Texture raise {
   let size = BRDF_LUT_SIZE
   let pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_brdf_lut_frag,
-      color_format=@tycho.TextureFormat::RG16F,
+      color_format=@rhi.TextureFormat::RG16F,
     ),
   )
-  let rt = dev.create_render_target(size, size, @tycho.TextureFormat::RG16F)
+  let rt = dev.create_render_target(size, size, @rhi.TextureFormat::RG16F, @rhi.SampleCount::X1)
   let cmd = dev.begin_commands()
   cmd.render_pass(
     [
-      @tycho.RenderTargetDesc::new(
-        rt,
-        load_op=@tycho.LoadOp::Clear,
-        store_op=@tycho.StoreOp::Store,
-        clear_color=@tycho.ClearColor::black(),
+      @rhi.RenderTargetDesc::new(
+        rt.id(),
+        load_op=@rhi.LoadOp::Clear,
+        store_op=@rhi.StoreOp::Store,
+        clear_color=@rhi.ClearColor::black(),
       ),
     ],
   fn(pass) {
     pass.set_viewport(0.0, 0.0, f_of_int(size), f_of_int(size))
     pass.set_scissor(0, 0, size, size)
     pass.bind_pipeline(pipe)
-    pass.push_constants_floats(pipe, [(128.0 : Float), 0.0, 0.0, 0.0])
+    pass.push_constants_floats(pipe, [(128.0 : Float), 0.0, 0.0, 0.0], 0)
     pass.draw(3, 1)
   
   },
@@ -661,7 +665,7 @@ fn create_brdf_lut(dev : @tycho.Device) -> @tycho.Texture raise {
   let tex = dev.create_texture_format(
     size,
     size,
-    @tycho.TextureFormat::RG16F,
+    @rhi.TextureFormat::RG16F,
     Bytes::from_fixedarray(px),
   )
   pipe.destroy()
@@ -671,26 +675,26 @@ fn create_brdf_lut(dev : @tycho.Device) -> @tycho.Texture raise {
 
 ///|
 pub fn Renderer3D::new(
-  dev : @tycho.Device,
+  dev : @rhi.Device,
   desc? : RendererDesc = RendererDesc::default(),
 ) -> Renderer3D raise {
   let msaa = desc.msaa && !desc.ssao
   let samples = if msaa {
-    @tycho.SampleCount::X4
+    @rhi.SampleCount::X4
   } else {
-    @tycho.SampleCount::X1
+    @rhi.SampleCount::X1
   }
   let material_sampler = dev.create_sampler_desc(
-    @tycho.SamplerDesc::new(
-      mag=@tycho.Filter::Linear,
-      min=@tycho.Filter::Linear,
-      mipmap=@tycho.Filter::Linear,
-      address=@tycho.AddressMode::Repeat,
+    @rhi.SamplerDesc::new(
+      mag=@rhi.Filter::Linear,
+      min=@rhi.Filter::Linear,
+      mipmap=@rhi.Filter::Linear,
+      address=@rhi.AddressMode::Repeat,
     ),
   )
   let bindless_ok = desc.bindless && dev.capabilities().supports_bindless
-  let bindless : @tycho.BindlessHeap? = if bindless_ok {
-    Some(dev.create_bindless_heap(max_textures=desc.max_textures))
+  let bindless : @rhi.BindlessHeap? = if bindless_ok {
+    Some(dev.create_bindless_heap(desc.max_textures))
   } else {
     None
   }
@@ -705,25 +709,25 @@ pub fn Renderer3D::new(
     }
     None => ()
   }
-  let mesh_layouts : Array[@tycho.VertexBufferLayout] = [
-    @tycho.VertexBufferLayout::new(
+  let mesh_layouts : Array[@rhi.VertexBufferLayout] = [
+    @rhi.VertexBufferLayout::new(
       48,
       [
-        @tycho.VertexAttribute::new(0, @tycho.VertexFormat::Float3, 0),
-        @tycho.VertexAttribute::new(1, @tycho.VertexFormat::Float3, 12),
-        @tycho.VertexAttribute::new(2, @tycho.VertexFormat::Float2, 24),
-        @tycho.VertexAttribute::new(3, @tycho.VertexFormat::Float4, 32),
+        @rhi.VertexAttribute::new(0, @rhi.VertexFormat::Float3, 0),
+        @rhi.VertexAttribute::new(1, @rhi.VertexFormat::Float3, 12),
+        @rhi.VertexAttribute::new(2, @rhi.VertexFormat::Float2, 24),
+        @rhi.VertexAttribute::new(3, @rhi.VertexFormat::Float4, 32),
       ],
     ),
   ]
   let shadow_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_shadow_vert,
       [],
       depth_test=true,
       depth_write=true,
-      depth_compare=@tycho.CompareOp::LessEqual,
-      depth_format=@tycho.TextureFormat::Depth24Stencil8,
+      depth_compare=@rhi.CompareOp::LessEqual,
+      depth_format=@rhi.TextureFormat::Depth24Stencil8,
       depth_only=true,
       depth_bias=true,
       depth_bias_constant=(1.5 : Float),
@@ -738,18 +742,18 @@ pub fn Renderer3D::new(
     spv_pbr_frag_nobindless
   }
   let pbr_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_pbr_vert,
       pbr_frag,
       depth_test=true,
       depth_write=true,
-      depth_compare=@tycho.CompareOp::GreaterEqual,
-      depth_format=@tycho.TextureFormat::Depth32F,
-      cull_mode=@tycho.CullMode::Back,
-      front_face=@tycho.FrontFace::CounterClockwise,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      depth_compare=@rhi.CompareOp::GreaterEqual,
+      depth_format=@rhi.TextureFormat::Depth32F,
+      cull_mode=@rhi.CullMode::Back,
+      front_face=@rhi.FrontFace::CounterClockwise,
+      color_format=@rhi.TextureFormat::RGBA16F,
       vertex_layouts=mesh_layouts,
-      bindless_heap?=bindless,
+      bindless_heap?=heap_id(bindless),
       samples=samples,
     ),
   )
@@ -762,123 +766,123 @@ pub fn Renderer3D::new(
     spv_pbr_frag_transmission_nobindless
   }
   let pbr_transmission_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_pbr_vert,
       transmission_frag,
       depth_test=true,
       depth_write=false,
-      depth_compare=@tycho.CompareOp::GreaterEqual,
-      depth_format=@tycho.TextureFormat::Depth32F,
-      cull_mode=@tycho.CullMode::Back,
-      front_face=@tycho.FrontFace::CounterClockwise,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      depth_compare=@rhi.CompareOp::GreaterEqual,
+      depth_format=@rhi.TextureFormat::Depth32F,
+      cull_mode=@rhi.CullMode::Back,
+      front_face=@rhi.FrontFace::CounterClockwise,
+      color_format=@rhi.TextureFormat::RGBA16F,
       vertex_layouts=mesh_layouts,
-      bindless_heap?=bindless,
+      bindless_heap?=heap_id(bindless),
       samples=samples,
     ),
   )
   let pbr_blend_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_pbr_vert,
       pbr_frag,
       depth_test=true,
       depth_write=false,
-      depth_compare=@tycho.CompareOp::GreaterEqual,
-      depth_format=@tycho.TextureFormat::Depth32F,
-      cull_mode=@tycho.CullMode::Back,
-      front_face=@tycho.FrontFace::CounterClockwise,
+      depth_compare=@rhi.CompareOp::GreaterEqual,
+      depth_format=@rhi.TextureFormat::Depth32F,
+      cull_mode=@rhi.CullMode::Back,
+      front_face=@rhi.FrontFace::CounterClockwise,
       blend=true,
-      blend_mode=@tycho.BlendMode::Alpha,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      blend_mode=@rhi.BlendMode::Alpha,
+      color_format=@rhi.TextureFormat::RGBA16F,
       vertex_layouts=mesh_layouts,
-      bindless_heap?=bindless,
+      bindless_heap?=heap_id(bindless),
       samples=samples,
     ),
   )
-  let skin_layouts : Array[@tycho.VertexBufferLayout] = [
-    @tycho.VertexBufferLayout::new(
+  let skin_layouts : Array[@rhi.VertexBufferLayout] = [
+    @rhi.VertexBufferLayout::new(
       SKIN_VERTEX_BYTES,
       [
-        @tycho.VertexAttribute::new(0, @tycho.VertexFormat::Float3, 0),
-        @tycho.VertexAttribute::new(1, @tycho.VertexFormat::Float3, 12),
-        @tycho.VertexAttribute::new(2, @tycho.VertexFormat::Float2, 24),
-        @tycho.VertexAttribute::new(3, @tycho.VertexFormat::Float4, 32),
-        @tycho.VertexAttribute::new(4, @tycho.VertexFormat::Float4, 48),
-        @tycho.VertexAttribute::new(5, @tycho.VertexFormat::Float4, 64),
+        @rhi.VertexAttribute::new(0, @rhi.VertexFormat::Float3, 0),
+        @rhi.VertexAttribute::new(1, @rhi.VertexFormat::Float3, 12),
+        @rhi.VertexAttribute::new(2, @rhi.VertexFormat::Float2, 24),
+        @rhi.VertexAttribute::new(3, @rhi.VertexFormat::Float4, 32),
+        @rhi.VertexAttribute::new(4, @rhi.VertexFormat::Float4, 48),
+        @rhi.VertexAttribute::new(5, @rhi.VertexFormat::Float4, 64),
       ],
     ),
   ]
   let skin_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_pbr_skin_vert,
       pbr_frag,
       depth_test=true,
       depth_write=true,
-      depth_compare=@tycho.CompareOp::GreaterEqual,
-      depth_format=@tycho.TextureFormat::Depth32F,
-      cull_mode=@tycho.CullMode::Back,
-      front_face=@tycho.FrontFace::CounterClockwise,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      depth_compare=@rhi.CompareOp::GreaterEqual,
+      depth_format=@rhi.TextureFormat::Depth32F,
+      cull_mode=@rhi.CullMode::Back,
+      front_face=@rhi.FrontFace::CounterClockwise,
+      color_format=@rhi.TextureFormat::RGBA16F,
       vertex_layouts=skin_layouts,
-      bindless_heap?=bindless,
+      bindless_heap?=heap_id(bindless),
       samples=samples,
     ),
   )
   let skin_blend_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_pbr_skin_vert,
       pbr_frag,
       depth_test=true,
       depth_write=false,
-      depth_compare=@tycho.CompareOp::GreaterEqual,
-      depth_format=@tycho.TextureFormat::Depth32F,
-      cull_mode=@tycho.CullMode::Back,
-      front_face=@tycho.FrontFace::CounterClockwise,
+      depth_compare=@rhi.CompareOp::GreaterEqual,
+      depth_format=@rhi.TextureFormat::Depth32F,
+      cull_mode=@rhi.CullMode::Back,
+      front_face=@rhi.FrontFace::CounterClockwise,
       blend=true,
-      blend_mode=@tycho.BlendMode::Alpha,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      blend_mode=@rhi.BlendMode::Alpha,
+      color_format=@rhi.TextureFormat::RGBA16F,
       vertex_layouts=skin_layouts,
-      bindless_heap?=bindless,
+      bindless_heap?=heap_id(bindless),
       samples=samples,
     ),
   )
-  let morph_layouts : Array[@tycho.VertexBufferLayout] = [
-    @tycho.VertexBufferLayout::new(
+  let morph_layouts : Array[@rhi.VertexBufferLayout] = [
+    @rhi.VertexBufferLayout::new(
       MORPH_VERTEX_BYTES,
       [
-        @tycho.VertexAttribute::new(0, @tycho.VertexFormat::Float3, 0),
-        @tycho.VertexAttribute::new(1, @tycho.VertexFormat::Float3, 12),
-        @tycho.VertexAttribute::new(2, @tycho.VertexFormat::Float2, 24),
-        @tycho.VertexAttribute::new(3, @tycho.VertexFormat::Float4, 32),
-        @tycho.VertexAttribute::new(6, @tycho.VertexFormat::Float3, 48),
-        @tycho.VertexAttribute::new(7, @tycho.VertexFormat::Float3, 60),
+        @rhi.VertexAttribute::new(0, @rhi.VertexFormat::Float3, 0),
+        @rhi.VertexAttribute::new(1, @rhi.VertexFormat::Float3, 12),
+        @rhi.VertexAttribute::new(2, @rhi.VertexFormat::Float2, 24),
+        @rhi.VertexAttribute::new(3, @rhi.VertexFormat::Float4, 32),
+        @rhi.VertexAttribute::new(6, @rhi.VertexFormat::Float3, 48),
+        @rhi.VertexAttribute::new(7, @rhi.VertexFormat::Float3, 60),
       ],
     ),
   ]
   let morph_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_pbr_morph_vert,
       pbr_frag,
       depth_test=true,
       depth_write=true,
-      depth_compare=@tycho.CompareOp::GreaterEqual,
-      depth_format=@tycho.TextureFormat::Depth32F,
-      cull_mode=@tycho.CullMode::Back,
-      front_face=@tycho.FrontFace::CounterClockwise,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      depth_compare=@rhi.CompareOp::GreaterEqual,
+      depth_format=@rhi.TextureFormat::Depth32F,
+      cull_mode=@rhi.CullMode::Back,
+      front_face=@rhi.FrontFace::CounterClockwise,
+      color_format=@rhi.TextureFormat::RGBA16F,
       vertex_layouts=morph_layouts,
-      bindless_heap?=bindless,
+      bindless_heap?=heap_id(bindless),
       samples=samples,
     ),
   )
   let morph_shadow_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_shadow_morph_vert,
       [],
       depth_test=true,
       depth_write=true,
-      depth_compare=@tycho.CompareOp::LessEqual,
-      depth_format=@tycho.TextureFormat::Depth24Stencil8,
+      depth_compare=@rhi.CompareOp::LessEqual,
+      depth_format=@rhi.TextureFormat::Depth24Stencil8,
       depth_only=true,
       depth_bias=true,
       depth_bias_constant=(1.5 : Float),
@@ -887,13 +891,13 @@ pub fn Renderer3D::new(
     ),
   )
   let shadow_skin_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_shadow_skin_vert,
       [],
       depth_test=true,
       depth_write=true,
-      depth_compare=@tycho.CompareOp::LessEqual,
-      depth_format=@tycho.TextureFormat::Depth24Stencil8,
+      depth_compare=@rhi.CompareOp::LessEqual,
+      depth_format=@rhi.TextureFormat::Depth24Stencil8,
       depth_only=true,
       depth_bias=true,
       depth_bias_constant=(1.5 : Float),
@@ -904,18 +908,18 @@ pub fn Renderer3D::new(
   let rt_pipe = if rt_supported {
     Some(
       dev.create_graphics_pipeline(
-        @tycho.PipelineDesc::from_spirv(
+        @rhi.PipelineDesc::from_spirv(
           spv_pbr_vert,
           spv_pbr_frag_rt,
           depth_test=true,
           depth_write=true,
-          depth_compare=@tycho.CompareOp::GreaterEqual,
-          depth_format=@tycho.TextureFormat::Depth32F,
-          cull_mode=@tycho.CullMode::Back,
-          front_face=@tycho.FrontFace::CounterClockwise,
-          color_format=@tycho.TextureFormat::RGBA16F,
+          depth_compare=@rhi.CompareOp::GreaterEqual,
+          depth_format=@rhi.TextureFormat::Depth32F,
+          cull_mode=@rhi.CullMode::Back,
+          front_face=@rhi.FrontFace::CounterClockwise,
+          color_format=@rhi.TextureFormat::RGBA16F,
           vertex_layouts=mesh_layouts,
-          bindless_heap?=bindless,
+          bindless_heap?=heap_id(bindless),
           samples=samples,
         ),
       ),
@@ -926,18 +930,18 @@ pub fn Renderer3D::new(
   let rt_cull_pipe = if rt_supported && desc.gpu_culling && bindless_ok {
     Some(
       dev.create_graphics_pipeline(
-        @tycho.PipelineDesc::from_spirv(
+        @rhi.PipelineDesc::from_spirv(
           spv_pbr_cull_vert,
           spv_pbr_frag_rt,
           depth_test=true,
           depth_write=true,
-          depth_compare=@tycho.CompareOp::GreaterEqual,
-          depth_format=@tycho.TextureFormat::Depth32F,
-          cull_mode=@tycho.CullMode::Back,
-          front_face=@tycho.FrontFace::CounterClockwise,
-          color_format=@tycho.TextureFormat::RGBA16F,
+          depth_compare=@rhi.CompareOp::GreaterEqual,
+          depth_format=@rhi.TextureFormat::Depth32F,
+          cull_mode=@rhi.CullMode::Back,
+          front_face=@rhi.FrontFace::CounterClockwise,
+          color_format=@rhi.TextureFormat::RGBA16F,
           vertex_layouts=mesh_layouts,
-          bindless_heap?=bindless,
+          bindless_heap?=heap_id(bindless),
           samples=samples,
         ),
       ),
@@ -946,103 +950,103 @@ pub fn Renderer3D::new(
     None
   }
   let sky_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_skybox_vert,
       spv_skybox_frag,
-      depth_format=@tycho.TextureFormat::Depth32F,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      depth_format=@rhi.TextureFormat::Depth32F,
+      color_format=@rhi.TextureFormat::RGBA16F,
       samples=samples,
     ),
   )
   let bloom_extract_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_bloom_extract_frag,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      color_format=@rhi.TextureFormat::RGBA16F,
     ),
   )
   let bloom_blur_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_bloom_blur_frag,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      color_format=@rhi.TextureFormat::RGBA16F,
     ),
   )
   let tonemap_srgb_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_tonemap_frag,
-      color_format=@tycho.TextureFormat::RGBA8Srgb,
+      color_format=@rhi.TextureFormat::RGBA8Srgb,
     ),
   )
   let tonemap_linear_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_tonemap_frag,
-      color_format=@tycho.TextureFormat::RGBA8,
+      color_format=@rhi.TextureFormat::RGBA8,
     ),
   )
   let ssao_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_ssao_frag,
-      color_format=@tycho.TextureFormat::RGBA8,
+      color_format=@rhi.TextureFormat::RGBA8,
     ),
   )
   let ssao_blur_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_ssao_blur_frag,
-      color_format=@tycho.TextureFormat::RGBA8,
+      color_format=@rhi.TextureFormat::RGBA8,
     ),
   )
   // Depth is sampled as a plain texel value, so nearest + clamp is the correct
   // filtering (linear depth filtering would blur silhouettes).
   let depth_sampler = dev.create_sampler_desc(
-    @tycho.SamplerDesc::new(
-      mag=@tycho.Filter::Nearest,
-      min=@tycho.Filter::Nearest,
-      mipmap=@tycho.Filter::Nearest,
-      address=@tycho.AddressMode::ClampToEdge,
+    @rhi.SamplerDesc::new(
+      mag=@rhi.Filter::Nearest,
+      min=@rhi.Filter::Nearest,
+      mipmap=@rhi.Filter::Nearest,
+      address=@rhi.AddressMode::ClampToEdge,
     ),
   )
   let ssao_ubo = dev.create_buffer_with(
     SSAO_BYTES,
-    @tycho.BufferKind::Uniform,
-    location=@tycho.MemoryLocation::CpuToGpu,
+    @rhi.BufferKind::Uniform,
+    @rhi.MemoryLocation::CpuToGpu,
   )
   let taa_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_taa_frag,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      color_format=@rhi.TextureFormat::RGBA16F,
     ),
   )
   let taa_sampler = dev.create_sampler_desc(
-    @tycho.SamplerDesc::new(
-      mag=@tycho.Filter::Linear,
-      min=@tycho.Filter::Linear,
-      mipmap=@tycho.Filter::Nearest,
-      address=@tycho.AddressMode::ClampToEdge,
+    @rhi.SamplerDesc::new(
+      mag=@rhi.Filter::Linear,
+      min=@rhi.Filter::Linear,
+      mipmap=@rhi.Filter::Nearest,
+      address=@rhi.AddressMode::ClampToEdge,
     ),
   )
   let taa_ubo = dev.create_buffer_with(
     TAA_BYTES,
-    @tycho.BufferKind::Uniform,
-    location=@tycho.MemoryLocation::CpuToGpu,
+    @rhi.BufferKind::Uniform,
+    @rhi.MemoryLocation::CpuToGpu,
   )
-  let mut cull_pipe : @tycho.Pipeline? = None
-  let mut pbr_cull_pipe : @tycho.Pipeline? = None
-  let cull_vis : Array[@tycho.Buffer] = []
-  let cull_cmds : Array[@tycho.Buffer] = []
+  let mut cull_pipe : @rhi.Pipeline? = None
+  let mut pbr_cull_pipe : @rhi.Pipeline? = None
+  let cull_vis : Array[@rhi.Buffer] = []
+  let cull_cmds : Array[@rhi.Buffer] = []
   // Indirect commands drive every solid draw (static batch cache), so these
   // buffers exist whether or not GPU culling is enabled.
   for i = 0; i < 2; i = i + 1 {
     cull_cmds.push(
       dev.create_buffer_with(
         desc.max_objects * 20,
-        @tycho.BufferKind::Indirect,
-        location=@tycho.MemoryLocation::CpuToGpu,
+        @rhi.BufferKind::Indirect,
+        @rhi.MemoryLocation::CpuToGpu,
       ),
     )
   }
@@ -1050,18 +1054,18 @@ pub fn Renderer3D::new(
     cull_pipe = Some(dev.create_compute_pipeline_auto(spv_cull_comp))
     pbr_cull_pipe = Some(
       dev.create_graphics_pipeline(
-        @tycho.PipelineDesc::from_spirv(
+        @rhi.PipelineDesc::from_spirv(
           spv_pbr_cull_vert,
           spv_pbr_frag,
           depth_test=true,
           depth_write=true,
-          depth_compare=@tycho.CompareOp::GreaterEqual,
-          depth_format=@tycho.TextureFormat::Depth32F,
-          cull_mode=@tycho.CullMode::Back,
-          front_face=@tycho.FrontFace::CounterClockwise,
-          color_format=@tycho.TextureFormat::RGBA16F,
+          depth_compare=@rhi.CompareOp::GreaterEqual,
+          depth_format=@rhi.TextureFormat::Depth32F,
+          cull_mode=@rhi.CullMode::Back,
+          front_face=@rhi.FrontFace::CounterClockwise,
+          color_format=@rhi.TextureFormat::RGBA16F,
           vertex_layouts=mesh_layouts,
-          bindless_heap?=bindless,
+          bindless_heap?=heap_id(bindless),
           samples=samples,
         ),
       ),
@@ -1070,59 +1074,59 @@ pub fn Renderer3D::new(
       cull_vis.push(
         dev.create_buffer_with(
           desc.max_objects * 4,
-          @tycho.BufferKind::Storage,
-          location=@tycho.MemoryLocation::CpuToGpu,
+          @rhi.BufferKind::Storage,
+          @rhi.MemoryLocation::CpuToGpu,
         ),
       )
     }
   }
-  let line_layouts : Array[@tycho.VertexBufferLayout] = [
-    @tycho.VertexBufferLayout::new(
+  let line_layouts : Array[@rhi.VertexBufferLayout] = [
+    @rhi.VertexBufferLayout::new(
       24,
       [
-        @tycho.VertexAttribute::new(0, @tycho.VertexFormat::Float3, 0),
-        @tycho.VertexAttribute::new(1, @tycho.VertexFormat::Float3, 12),
+        @rhi.VertexAttribute::new(0, @rhi.VertexFormat::Float3, 0),
+        @rhi.VertexAttribute::new(1, @rhi.VertexFormat::Float3, 12),
       ],
     ),
   ]
   let line_pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_lines_vert,
       spv_lines_frag,
-      topology=@tycho.PrimitiveTopology::LineList,
+      topology=@rhi.PrimitiveTopology::LineList,
       depth_test=true,
       depth_write=false,
-      depth_compare=@tycho.CompareOp::GreaterEqual,
-      depth_format=@tycho.TextureFormat::Depth32F,
-      color_format=@tycho.TextureFormat::RGBA16F,
+      depth_compare=@rhi.CompareOp::GreaterEqual,
+      depth_format=@rhi.TextureFormat::Depth32F,
+      color_format=@rhi.TextureFormat::RGBA16F,
       vertex_layouts=line_layouts,
       samples=samples,
     ),
   )
   let shadow_sampler = dev.create_sampler_desc(
-    @tycho.SamplerDesc::new(
-      mag=@tycho.Filter::Linear,
-      min=@tycho.Filter::Linear,
-      mipmap=@tycho.Filter::Nearest,
-      address=@tycho.AddressMode::ClampToBorder,
-      border_color=@tycho.BorderColor::OpaqueWhite,
-      compare_op=@tycho.CompareOp::LessEqual,
+    @rhi.SamplerDesc::new(
+      mag=@rhi.Filter::Linear,
+      min=@rhi.Filter::Linear,
+      mipmap=@rhi.Filter::Nearest,
+      address=@rhi.AddressMode::ClampToBorder,
+      border_color=@rhi.BorderColor::OpaqueWhite,
+      compare_op=@rhi.CompareOp::LessEqual,
     ),
   )
   let env_sampler = dev.create_sampler_desc(
-    @tycho.SamplerDesc::new(
-      mag=@tycho.Filter::Linear,
-      min=@tycho.Filter::Linear,
-      mipmap=@tycho.Filter::Linear,
-      address=@tycho.AddressMode::ClampToEdge,
+    @rhi.SamplerDesc::new(
+      mag=@rhi.Filter::Linear,
+      min=@rhi.Filter::Linear,
+      mipmap=@rhi.Filter::Linear,
+      address=@rhi.AddressMode::ClampToEdge,
     ),
   )
   let linear_sampler = dev.create_sampler_desc(
-    @tycho.SamplerDesc::new(
-      mag=@tycho.Filter::Linear,
-      min=@tycho.Filter::Linear,
-      mipmap=@tycho.Filter::Nearest,
-      address=@tycho.AddressMode::ClampToEdge,
+    @rhi.SamplerDesc::new(
+      mag=@rhi.Filter::Linear,
+      min=@rhi.Filter::Linear,
+      mipmap=@rhi.Filter::Nearest,
+      address=@rhi.AddressMode::ClampToEdge,
     ),
   )
   let brdf_lut = create_brdf_lut(dev)
@@ -1131,8 +1135,7 @@ pub fn Renderer3D::new(
   let shadow_atlas = dev.create_depth_texture_format(
     desc.shadow_map_size * 4,
     desc.shadow_map_size * 2,
-    @tycho.TextureFormat::Depth24Stencil8,
-  )
+    @rhi.TextureFormat::Depth24Stencil8, @rhi.SampleCount::X1)
   {
     dev,
     desc,
@@ -1140,36 +1143,36 @@ pub fn Renderer3D::new(
     meshes: [],
     vertex_arena: dev.create_buffer_with(
       4,
-      @tycho.BufferKind::Vertex,
-      location=@tycho.MemoryLocation::GpuOnly,
+      @rhi.BufferKind::Vertex,
+      @rhi.MemoryLocation::GpuOnly,
     ),
     index_arena: dev.create_buffer_with(
       4,
-      @tycho.BufferKind::Index,
-      location=@tycho.MemoryLocation::GpuOnly,
+      @rhi.BufferKind::Index,
+      @rhi.MemoryLocation::GpuOnly,
     ),
     arena_floats: [],
     arena_indices: [],
     draw_count: dev.create_buffer_with(
       4,
-      @tycho.BufferKind::Indirect,
-      location=@tycho.MemoryLocation::CpuToGpu,
+      @rhi.BufferKind::Indirect,
+      @rhi.MemoryLocation::CpuToGpu,
     ),
     skin_arena: dev.create_buffer_with(
       4,
-      @tycho.BufferKind::Vertex,
-      location=@tycho.MemoryLocation::GpuOnly,
+      @rhi.BufferKind::Vertex,
+      @rhi.MemoryLocation::GpuOnly,
     ),
     skin_floats: [],
     bone_ssbo: dev.create_buffer_with(
       MAX_BONES * BONE_BYTES,
-      @tycho.BufferKind::Storage,
-      location=@tycho.MemoryLocation::CpuToGpu,
+      @rhi.BufferKind::Storage,
+      @rhi.MemoryLocation::CpuToGpu,
     ),
     shadow_tiles_ssbo: dev.create_buffer_with(
       SHADOW_TILES_MAX * SHADOW_TILE_BYTES,
-      @tycho.BufferKind::Storage,
-      location=@tycho.MemoryLocation::CpuToGpu,
+      @rhi.BufferKind::Storage,
+      @rhi.MemoryLocation::CpuToGpu,
     ),
     bone_scratch: FixedArray::make(MAX_BONES * 16, (0.0 : Float)),
     bone_cursor: 0,
@@ -1177,8 +1180,8 @@ pub fn Renderer3D::new(
     lod_specs: [],
     morph_arena: dev.create_buffer_with(
       4,
-      @tycho.BufferKind::Vertex,
-      location=@tycho.MemoryLocation::GpuOnly,
+      @rhi.BufferKind::Vertex,
+      @rhi.MemoryLocation::GpuOnly,
     ),
     morph_floats: [],
     morph_weights: [],
@@ -1194,18 +1197,18 @@ pub fn Renderer3D::new(
     light_ring: @pool.FrameRing::new(dev, desc.max_lights * LIGHT_BYTES),
     frame_ubo: dev.create_buffer_with(
       FRAME_SLOT_BYTES * 2,
-      @tycho.BufferKind::Uniform,
-      location=@tycho.MemoryLocation::CpuToGpu,
+      @rhi.BufferKind::Uniform,
+      @rhi.MemoryLocation::CpuToGpu,
     ),
     sky_ubo: dev.create_buffer_with(
       SKY_SLOT_BYTES * 2,
-      @tycho.BufferKind::Uniform,
-      location=@tycho.MemoryLocation::CpuToGpu,
+      @rhi.BufferKind::Uniform,
+      @rhi.MemoryLocation::CpuToGpu,
     ),
     material_ssbo: dev.create_buffer_with(
       desc.max_materials * MATERIAL_BYTES,
-      @tycho.BufferKind::Storage,
-      location=@tycho.MemoryLocation::CpuToGpu,
+      @rhi.BufferKind::Storage,
+      @rhi.MemoryLocation::CpuToGpu,
     ),
     shadow_atlas,
     shadow_sampler,
@@ -1267,8 +1270,8 @@ pub fn Renderer3D::new(
     line_pipe,
     line_vbuf: dev.create_buffer_with(
       1024 * 24,
-      @tycho.BufferKind::Vertex,
-      location=@tycho.MemoryLocation::GpuOnly,
+      @rhi.BufferKind::Vertex,
+      @rhi.MemoryLocation::GpuOnly,
     ),
     line_capacity: 1024,
     line_floats: [],
@@ -1336,24 +1339,24 @@ fn Renderer3D::build_mesh_blas(self : Renderer3D, mesh : @tgeo.MeshData) -> RtMe
   let floats = mesh_vertex_floats(mesh)
   let vbuf = self.dev.create_buffer_with(
     floats.length() * 4,
-    @tycho.BufferKind::Vertex,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Vertex,
+    @rhi.MemoryLocation::GpuOnly,
   )
-  vbuf.upload_floats(floats)
+  vbuf.upload_floats(floats, 0, -1)
   let ix = FixedArray::from_array(mesh.indices())
   let ibuf = self.dev.create_buffer_with(
     if ix.length() == 0 { 4 } else { ix.length() * 4 },
-    @tycho.BufferKind::Index,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Index,
+    @rhi.MemoryLocation::GpuOnly,
   )
   if ix.length() > 0 {
-    ibuf.upload_uint32(ix)
+    ibuf.upload_uint32(ix, 0, -1)
   }
   let blas = self.dev.create_blas([
-    @tycho.RayGeometryDesc::new(
-      vbuf,
+    @rhi.RayGeometryDesc::new(
+      vbuf.id(),
       mesh.vertex_count(),
-      index_buffer=ibuf,
+      index_buffer=ibuf.id(),
       index_count=mesh.index_count(),
     ),
   ])
@@ -1387,11 +1390,11 @@ pub fn Renderer3D::upload_lines(
   let vertex_count = segments * 2
   let buffer = self.dev.create_buffer_with(
     if vertex_count == 0 { 24 } else { vertex_count * 24 },
-    @tycho.BufferKind::Vertex,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Vertex,
+    @rhi.MemoryLocation::GpuOnly,
   )
   if vertex_count > 0 {
-    buffer.upload_floats(FixedArray::from_array(floats))
+    buffer.upload_floats(FixedArray::from_array(floats), 0, -1)
   }
   self.line_sets.push({
     buffer,
@@ -1438,7 +1441,7 @@ fn Renderer3D::rebuild_rt_tlas(self : Renderer3D, scene : Scene) -> Unit raise {
       _ => ()
     }
   })
-  let insts : Array[@tycho.RayInstanceDesc] = []
+  let insts : Array[@rhi.RayInstanceDesc] = []
   for id in ids {
     if insts.length() >= 256 {
       break
@@ -1450,7 +1453,7 @@ fn Renderer3D::rebuild_rt_tlas(self : Renderer3D, scene : Scene) -> Unit raise {
           match self.rt_meshes[mi] {
             Some(rm) => {
               insts.push(
-                @tycho.RayInstanceDesc::from_affine3(rm.blas, scene.world_transform(id)),
+                @rhi.RayInstanceDesc::from_affine3(rm.blas.id(), scene.world_transform(id)),
               )
             }
             None => ()
@@ -1485,26 +1488,26 @@ fn Renderer3D::rebuild_arenas(self : Renderer3D) -> Unit raise {
   self.index_arena.destroy()
   self.vertex_arena = self.dev.create_buffer_with(
     if vf.length() == 0 { 4 } else { vf.length() * 4 },
-    @tycho.BufferKind::Vertex,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Vertex,
+    @rhi.MemoryLocation::GpuOnly,
   )
   if vf.length() > 0 {
-    self.vertex_arena.upload_floats(vf)
+    self.vertex_arena.upload_floats(vf, 0, -1)
   }
   self.index_arena = self.dev.create_buffer_with(
     if ix.length() == 0 { 4 } else { ix.length() * 4 },
-    @tycho.BufferKind::Index,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Index,
+    @rhi.MemoryLocation::GpuOnly,
   )
   if ix.length() > 0 {
-    self.index_arena.upload_uint32(ix)
+    self.index_arena.upload_uint32(ix, 0, -1)
   }
 }
 
 ///|
-fn Renderer3D::bind_arenas(self : Renderer3D, cmd : @tycho.CommandBuffer) -> Unit {
-  cmd.bind_vertex(0, self.vertex_arena)
-  cmd.bind_index(self.index_arena, @tycho.IndexType::Uint32)
+fn Renderer3D::bind_arenas(self : Renderer3D, cmd : @rhi.CommandBuffer) -> Unit {
+  cmd.bind_vertex(0, self.vertex_arena, 0)
+  cmd.bind_index(self.index_arena, @rhi.IndexType::Uint32, 0)
 }
 
 ///|
@@ -1515,19 +1518,19 @@ fn Renderer3D::rebuild_skin_arena(self : Renderer3D) -> Unit raise {
   self.index_arena.destroy()
   self.skin_arena = self.dev.create_buffer_with(
     if vf.length() == 0 { 4 } else { vf.length() * 4 },
-    @tycho.BufferKind::Vertex,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Vertex,
+    @rhi.MemoryLocation::GpuOnly,
   )
   if vf.length() > 0 {
-    self.skin_arena.upload_floats(vf)
+    self.skin_arena.upload_floats(vf, 0, -1)
   }
   self.index_arena = self.dev.create_buffer_with(
     if ix.length() == 0 { 4 } else { ix.length() * 4 },
-    @tycho.BufferKind::Index,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Index,
+    @rhi.MemoryLocation::GpuOnly,
   )
   if ix.length() > 0 {
-    self.index_arena.upload_uint32(ix)
+    self.index_arena.upload_uint32(ix, 0, -1)
   }
 }
 
@@ -1539,26 +1542,26 @@ fn Renderer3D::rebuild_morph_arena(self : Renderer3D) -> Unit raise {
   self.index_arena.destroy()
   self.morph_arena = self.dev.create_buffer_with(
     if vf.length() == 0 { 4 } else { vf.length() * 4 },
-    @tycho.BufferKind::Vertex,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Vertex,
+    @rhi.MemoryLocation::GpuOnly,
   )
   if vf.length() > 0 {
-    self.morph_arena.upload_floats(vf)
+    self.morph_arena.upload_floats(vf, 0, -1)
   }
   self.index_arena = self.dev.create_buffer_with(
     if ix.length() == 0 { 4 } else { ix.length() * 4 },
-    @tycho.BufferKind::Index,
-    location=@tycho.MemoryLocation::GpuOnly,
+    @rhi.BufferKind::Index,
+    @rhi.MemoryLocation::GpuOnly,
   )
   if ix.length() > 0 {
-    self.index_arena.upload_uint32(ix)
+    self.index_arena.upload_uint32(ix, 0, -1)
   }
 }
 
 ///|
-fn Renderer3D::bind_morph_arenas(self : Renderer3D, cmd : @tycho.CommandBuffer) -> Unit {
-  cmd.bind_vertex(0, self.morph_arena)
-  cmd.bind_index(self.index_arena, @tycho.IndexType::Uint32)
+fn Renderer3D::bind_morph_arenas(self : Renderer3D, cmd : @rhi.CommandBuffer) -> Unit {
+  cmd.bind_vertex(0, self.morph_arena, 0)
+  cmd.bind_index(self.index_arena, @rhi.IndexType::Uint32, 0)
 }
 
 ///|
@@ -1613,7 +1616,7 @@ fn Renderer3D::pack_shadow_tiles(
     data[o + 18] = 0.25
     data[o + 19] = 0.5
   }
-  self.shadow_tiles_ssbo.upload_floats(data)
+  self.shadow_tiles_ssbo.upload_floats(data, 0, -1)
 }
 
 ///|
@@ -1638,9 +1641,9 @@ fn shadow_morph_pc(vp : @tmath.Mat4, w0 : Float, w1 : Float) -> FixedArray[Float
 }
 
 ///|
-fn Renderer3D::bind_skin_arenas(self : Renderer3D, cmd : @tycho.CommandBuffer) -> Unit {
-  cmd.bind_vertex(0, self.skin_arena)
-  cmd.bind_index(self.index_arena, @tycho.IndexType::Uint32)
+fn Renderer3D::bind_skin_arenas(self : Renderer3D, cmd : @rhi.CommandBuffer) -> Unit {
+  cmd.bind_vertex(0, self.skin_arena, 0)
+  cmd.bind_index(self.index_arena, @rhi.IndexType::Uint32, 0)
 }
 
 ///|
@@ -1672,8 +1675,7 @@ fn Renderer3D::update_bones(self : Renderer3D, scene : Scene) -> Unit raise {
   if self.bone_cursor > 0 {
     self.bone_ssbo.upload_floats(
       self.bone_scratch,
-      count=self.bone_cursor * 16,
-    )
+      self.bone_cursor * 16, -1)
   }
 }
 
@@ -1706,8 +1708,7 @@ fn Renderer3D::repack_materials(self : Renderer3D) -> Unit raise {
   if self.materials.length() > 0 {
     self.material_ssbo.upload_floats(
       self.material_writer.buffer(),
-      count=self.materials.length() * MATERIAL_FLOATS,
-    )
+      self.materials.length() * MATERIAL_FLOATS, -1)
   }
 }
 
@@ -1732,7 +1733,7 @@ pub fn Renderer3D::create_texture(
   let tex = self.dev.create_texture_format(
     width,
     height,
-    if srgb { @tycho.TextureFormat::RGBA8Srgb } else { @tycho.TextureFormat::RGBA8 },
+    if srgb { @rhi.TextureFormat::RGBA8Srgb } else { @rhi.TextureFormat::RGBA8 },
     Bytes::from_array(arr),
   )
   let index = match self.bindless {
@@ -1770,7 +1771,7 @@ pub fn Renderer3D::update_material(
 ///|
 pub fn Renderer3D::set_environment(
   self : Renderer3D,
-  cube : @tycho.Texture,
+  cube : @rhi.Texture,
   sun_dir : @tmath.Vec3,
   intensity? : Float = 1.0,
 ) -> Unit {
@@ -1817,9 +1818,9 @@ fn Renderer3D::create_targets(self : Renderer3D, w : Int, h : Int) -> FrameTarge
   let bw = if w / 2 < 1 { 1 } else { w / 2 }
   let bh = if h / 2 < 1 { 1 } else { h / 2 }
   let samples = if self.msaa {
-    @tycho.SampleCount::X4
+    @rhi.SampleCount::X4
   } else {
-    @tycho.SampleCount::X1
+    @rhi.SampleCount::X1
   }
   // New targets mean a new depth/colour history: drop the TAA accumulation.
   self.taa_valid = false
@@ -1831,43 +1832,43 @@ fn Renderer3D::create_targets(self : Renderer3D, w : Int, h : Int) -> FrameTarge
     depth: self.dev.create_depth_texture_format(
       w,
       h,
-      @tycho.TextureFormat::Depth32F,
-      samples=samples,
+      @rhi.TextureFormat::Depth32F,
+      samples,
     ),
     hdr: self.dev.create_render_target(
       w,
       h,
-      @tycho.TextureFormat::RGBA16F,
-      samples=samples,
+      @rhi.TextureFormat::RGBA16F,
+      samples,
     ),
     hdr_resolve: if self.msaa {
-      Some(self.dev.create_render_target(w, h, @tycho.TextureFormat::RGBA16F))
+      Some(self.dev.create_render_target(w, h, @rhi.TextureFormat::RGBA16F, @rhi.SampleCount::X1))
     } else {
       None
     },
-    scene_copy: self.dev.create_render_target(w, h, @tycho.TextureFormat::RGBA16F),
+    scene_copy: self.dev.create_render_target(w, h, @rhi.TextureFormat::RGBA16F, @rhi.SampleCount::X1),
     ao_a: if self.ssao {
-      Some(self.dev.create_render_target(w, h, @tycho.TextureFormat::RGBA8))
+      Some(self.dev.create_render_target(w, h, @rhi.TextureFormat::RGBA8, @rhi.SampleCount::X1))
     } else {
       None
     },
     ao_b: if self.ssao {
-      Some(self.dev.create_render_target(w, h, @tycho.TextureFormat::RGBA8))
+      Some(self.dev.create_render_target(w, h, @rhi.TextureFormat::RGBA8, @rhi.SampleCount::X1))
     } else {
       None
     },
     taa_a: if self.taa {
-      Some(self.dev.create_render_target(w, h, @tycho.TextureFormat::RGBA16F))
+      Some(self.dev.create_render_target(w, h, @rhi.TextureFormat::RGBA16F, @rhi.SampleCount::X1))
     } else {
       None
     },
     taa_b: if self.taa {
-      Some(self.dev.create_render_target(w, h, @tycho.TextureFormat::RGBA16F))
+      Some(self.dev.create_render_target(w, h, @rhi.TextureFormat::RGBA16F, @rhi.SampleCount::X1))
     } else {
       None
     },
-    bloom_a: self.dev.create_render_target(bw, bh, @tycho.TextureFormat::RGBA16F),
-    bloom_b: self.dev.create_render_target(bw, bh, @tycho.TextureFormat::RGBA16F),
+    bloom_a: self.dev.create_render_target(bw, bh, @rhi.TextureFormat::RGBA16F, @rhi.SampleCount::X1),
+    bloom_b: self.dev.create_render_target(bw, bh, @rhi.TextureFormat::RGBA16F, @rhi.SampleCount::X1),
   }
 }
 
@@ -1892,21 +1893,21 @@ fn Renderer3D::ensure_targets(self : Renderer3D, w : Int, h : Int) -> FrameTarge
 }
 
 ///|
-fn Renderer3D::ensure_present(self : Renderer3D, w : Int, h : Int) -> @tycho.Texture raise {
+fn Renderer3D::ensure_present(self : Renderer3D, w : Int, h : Int) -> @rhi.Texture raise {
   match self.present {
     Some(t) =>
       if self.present_w == w && self.present_h == h {
         t
       } else {
         t.destroy()
-        let nt = self.dev.create_render_target(w, h, @tycho.TextureFormat::RGBA8Srgb)
+        let nt = self.dev.create_render_target(w, h, @rhi.TextureFormat::RGBA8Srgb, @rhi.SampleCount::X1)
         self.present = Some(nt)
         self.present_w = w
         self.present_h = h
         nt
       }
     None => {
-      let nt = self.dev.create_render_target(w, h, @tycho.TextureFormat::RGBA8Srgb)
+      let nt = self.dev.create_render_target(w, h, @rhi.TextureFormat::RGBA8Srgb, @rhi.SampleCount::X1)
       self.present = Some(nt)
       self.present_w = w
       self.present_h = h
@@ -2385,13 +2386,13 @@ fn line_push_constants(
 ///|
 fn Renderer3D::render_frame(
   self : Renderer3D,
-  cmd : @tycho.CommandBuffer,
+  cmd : @rhi.CommandBuffer,
   scene : Scene,
   camera : NodeId,
   w : Int,
   h : Int,
-  dst : @tycho.Texture,
-  final_format : @tycho.TextureFormat,
+  dst : @rhi.Texture,
+  final_format : @rhi.TextureFormat,
   slot : Int,
 ) -> Unit raise {
   self.stats = RenderStats3D::new()
@@ -2767,8 +2768,8 @@ fn Renderer3D::render_frame(
   }
   self.frame_ubo.upload_floats(
     self.frame_writer.buffer(),
-    offset=slot * FRAME_SLOT_BYTES,
-    count=FRAME_FLOATS,
+    slot * FRAME_SLOT_BYTES,
+    FRAME_FLOATS,
   )
   let sun = match shadow_dir {
     Some(d) => d
@@ -2785,22 +2786,20 @@ fn Renderer3D::render_frame(
   )
   self.sky_ubo.upload_floats(
     self.sky_writer.buffer(),
-    offset=slot * SKY_SLOT_BYTES,
-    count=SKY_FLOATS,
+    slot * SKY_SLOT_BYTES,
+    SKY_FLOATS,
   )
   self.object_ring.begin_frame(slot)
   let object_offset = match self.object_ring.upload_floats(
     self.object_writer.buffer(),
-    object_count * OBJECT_FLOATS,
-  ) {
+    object_count * OBJECT_FLOATS) {
     Some(o) => o
     None => raise Render3DError::CapacityExceeded("Renderer3D: object ring capacity exhausted")
   }
   self.light_ring.begin_frame(slot)
   let light_offset = match self.light_ring.upload_floats(
     self.light_writer.buffer(),
-    light_count * LIGHT_FLOATS,
-  ) {
+    light_count * LIGHT_FLOATS) {
     Some(o) => o
     None => raise Render3DError::CapacityExceeded("Renderer3D: light ring capacity exhausted")
   }
@@ -2814,11 +2813,11 @@ fn Renderer3D::render_frame(
       self.line_capacity = line_verts * 2
       self.line_vbuf = self.dev.create_buffer_with(
         self.line_capacity * 24,
-        @tycho.BufferKind::Vertex,
-        location=@tycho.MemoryLocation::GpuOnly,
+        @rhi.BufferKind::Vertex,
+        @rhi.MemoryLocation::GpuOnly,
       )
     }
-    self.line_vbuf.upload_floats(FixedArray::from_array(self.line_floats))
+    self.line_vbuf.upload_floats(FixedArray::from_array(self.line_floats), 0, -1)
   }
   self.stats.upload_bytes = upload_bytes + line_verts * 24
   self.stats.visible_nodes = solid.length() + transparent.length() + custom.length()
@@ -2864,10 +2863,9 @@ fn Renderer3D::render_frame(
         b.first
       }).reinterpret_as_uint()
     }
-    self.cull_cmds[slot & 1].upload_uint32(cmds)
+    self.cull_cmds[slot & 1].upload_uint32(cmds, 0, -1)
     self.draw_count.upload_uint32(
-      FixedArray::make(1, batch_count.reinterpret_as_uint()),
-    )
+      FixedArray::make(1, batch_count.reinterpret_as_uint()), 0, -1)
   }
   if gpu_cull_enabled && cull_cmd_count > 0 {
     match self.cull_pipe {
@@ -2877,29 +2875,28 @@ fn Renderer3D::render_frame(
           pipe,
           0,
           self.object_ring.buffer(),
-          offset=object_offset,
-          size=bind_objects_bytes(object_count),
+          object_offset,
+          bind_objects_bytes(object_count),
         )
         cmd.bind_storage(
           pipe,
           1,
           self.cull_vis[slot & 1],
-          offset=0,
-          size=self.desc.max_objects * 4,
+          0,
+          self.desc.max_objects * 4,
         )
         cmd.bind_storage(
           pipe,
           2,
           self.cull_cmds[slot & 1],
-          offset=0,
-          size=self.desc.max_objects * 20,
+          0,
+          self.desc.max_objects * 20,
         )
         for b in static_batches {
           if b.cull_cmd >= 0 {
             cmd.push_constants_floats(
               pipe,
-              cull_pc_floats(frustum, b.first, b.count, b.list_offset, b.cull_cmd),
-            )
+              cull_pc_floats(frustum, b.first, b.count, b.list_offset, b.cull_cmd), 0)
             cmd.dispatch((b.count + 63) / 64, 1, 1)
           }
         }
@@ -2927,10 +2924,10 @@ fn Renderer3D::render_frame(
   cmd.render_pass(
     [],
     depth=
-      @tycho.DepthTargetDesc::new(
-        self.shadow_atlas,
-        load_op=@tycho.LoadOp::Clear,
-        store_op=@tycho.StoreOp::Store,
+      @rhi.DepthTargetDesc::new(
+        self.shadow_atlas.id(),
+        load_op=@rhi.LoadOp::Clear,
+        store_op=@rhi.StoreOp::Store,
         clear_depth=1.0,
       )
     ,
@@ -2952,18 +2949,18 @@ fn Renderer3D::render_frame(
           self.shadow_pipe,
           0,
           self.frame_ubo,
-          offset=slot * FRAME_SLOT_BYTES,
-          size=FRAME_BYTES,
+          slot * FRAME_SLOT_BYTES,
+          FRAME_BYTES,
         )
         pass.bind_storage(
           self.shadow_pipe,
           0,
           self.object_ring.buffer(),
-          offset=object_offset,
-          size=bind_objects_bytes(object_count),
+          object_offset,
+          bind_objects_bytes(object_count),
         )
         self.bind_arenas(cmd)
-        pass.push_constants_floats(self.shadow_pipe, shadow_pc_floats(st.vp))
+        pass.push_constants_floats(self.shadow_pipe, shadow_pc_floats(st.vp), 0)
         for b in shadow_static {
           let mesh = self.meshes[b.mesh]
           pass.draw_indexed_full(
@@ -2982,25 +2979,25 @@ fn Renderer3D::render_frame(
           self.shadow_skin_pipe,
           0,
           self.frame_ubo,
-          offset=slot * FRAME_SLOT_BYTES,
-          size=FRAME_BYTES,
+          slot * FRAME_SLOT_BYTES,
+          FRAME_BYTES,
         )
         pass.bind_storage(
           self.shadow_skin_pipe,
           0,
           self.object_ring.buffer(),
-          offset=object_offset,
-          size=bind_objects_bytes(object_count),
+          object_offset,
+          bind_objects_bytes(object_count),
         )
         pass.bind_storage(
           self.shadow_skin_pipe,
           1,
           self.bone_ssbo,
-          offset=0,
-          size=bind_bones_bytes(self.bone_cursor),
+          0,
+          bind_bones_bytes(self.bone_cursor),
         )
         self.bind_skin_arenas(cmd)
-        pass.push_constants_floats(self.shadow_skin_pipe, shadow_pc_floats(st.vp))
+        pass.push_constants_floats(self.shadow_skin_pipe, shadow_pc_floats(st.vp), 0)
         for b in shadow_skinned {
           let mesh = self.meshes[b.mesh]
           pass.draw_indexed_full(
@@ -3019,19 +3016,19 @@ fn Renderer3D::render_frame(
           self.morph_shadow_pipe,
           0,
           self.frame_ubo,
-          offset=slot * FRAME_SLOT_BYTES,
-          size=FRAME_BYTES,
+          slot * FRAME_SLOT_BYTES,
+          FRAME_BYTES,
         )
         pass.bind_storage(
           self.morph_shadow_pipe,
           0,
           self.object_ring.buffer(),
-          offset=object_offset,
-          size=bind_objects_bytes(object_count),
+          object_offset,
+          bind_objects_bytes(object_count),
         )
         self.bind_morph_arenas(cmd)
         for b in shadow_morph {
-          pass.push_constants_floats(self.morph_shadow_pipe, shadow_morph_pc(st.vp, b.morph_w0, b.morph_w1))
+          pass.push_constants_floats(self.morph_shadow_pipe, shadow_morph_pc(st.vp, b.morph_w0, b.morph_w1), 0)
           let mesh = self.meshes[b.mesh]
           pass.draw_indexed_full(
             mesh.index_count(),
@@ -3055,33 +3052,33 @@ fn Renderer3D::render_frame(
   }
   cmd.render_pass(
     [
-      @tycho.RenderTargetDesc::new(
-        targets.hdr,
-        load_op=@tycho.LoadOp::Clear,
+      @rhi.RenderTargetDesc::new(
+        targets.hdr.id(),
+        load_op=@rhi.LoadOp::Clear,
         // The transmission pass loads this attachment, so an MSAA target must
         // be stored (not just resolved) when that pass will run.
         store_op=if targets.hdr_resolve is Some(_) &&
           transmission_batches.length() == 0 {
-          @tycho.StoreOp::DontCare
+          @rhi.StoreOp::DontCare
         } else {
-          @tycho.StoreOp::Store
+          @rhi.StoreOp::Store
         },
         clear_color=match self.background {
-          Some(c) => @tycho.ClearColor::rgba(c.x, c.y, c.z, c.w)
-          None => @tycho.ClearColor::black()
+          Some(c) => @rhi.ClearColor::rgba(c.x, c.y, c.z, c.w)
+          None => @rhi.ClearColor::black()
         },
-        resolve_texture?=targets.hdr_resolve,
+        resolve_texture?=texture_id(targets.hdr_resolve),
       ),
     ],
     depth=
-      @tycho.DepthTargetDesc::new(
-        targets.depth,
-        load_op=@tycho.LoadOp::Clear,
+      @rhi.DepthTargetDesc::new(
+        targets.depth.id(),
+        load_op=@rhi.LoadOp::Clear,
         // The transmission pass re-tests against the opaque depth buffer.
         store_op=if transmission_batches.length() > 0 {
-          @tycho.StoreOp::Store
+          @rhi.StoreOp::Store
         } else {
-          @tycho.StoreOp::DontCare
+          @rhi.StoreOp::DontCare
         },
         clear_depth=0.0,
       )
@@ -3097,8 +3094,8 @@ fn Renderer3D::render_frame(
         self.sky_pipe,
         0,
         self.sky_ubo,
-        offset=slot * SKY_SLOT_BYTES,
-        size=SKY_BYTES,
+        slot * SKY_SLOT_BYTES,
+        SKY_BYTES,
       )
       pass.bind_texture(self.sky_pipe, 0, self.env_cube, self.env_sampler)
       pass.draw(3, 1)
@@ -3142,44 +3139,44 @@ fn Renderer3D::render_frame(
         pipe,
         0,
         self.frame_ubo,
-        offset=slot * FRAME_SLOT_BYTES,
-        size=FRAME_BYTES,
+        slot * FRAME_SLOT_BYTES,
+        FRAME_BYTES,
       )
       pass.bind_storage(
         pipe,
         0,
         self.object_ring.buffer(),
-        offset=object_offset,
-        size=bind_objects_bytes(object_count),
+        object_offset,
+        bind_objects_bytes(object_count),
       )
       pass.bind_storage(
         pipe,
         1,
         self.material_ssbo,
-        offset=0,
-        size=self.desc.max_materials * MATERIAL_BYTES,
+        0,
+        self.desc.max_materials * MATERIAL_BYTES,
       )
       pass.bind_storage(
         pipe,
         2,
         self.light_ring.buffer(),
-        offset=light_offset,
-        size=bind_lights_bytes(light_count),
+        light_offset,
+        bind_lights_bytes(light_count),
       )
       pass.bind_storage(
         pipe,
         if culling { 4 } else { 3 },
         self.shadow_tiles_ssbo,
-        offset=0,
-        size=bind_shadow_tiles_bytes(shadow_tiles.length()),
+        0,
+        bind_shadow_tiles_bytes(shadow_tiles.length()),
       )
       if culling {
         pass.bind_storage(
           pipe,
           3,
           self.cull_vis[slot & 1],
-          offset=0,
-          size=self.desc.max_objects * 4,
+          0,
+          self.desc.max_objects * 4,
         )
       }
       pass.bind_texture(pipe, 0, self.shadow_atlas, self.shadow_sampler)
@@ -3192,6 +3189,9 @@ fn Renderer3D::render_frame(
             self.cull_cmds[slot & 1],
             self.draw_count,
             batch_count,
+            0,
+            0,
+            DRAW_INDEXED_CMD_BYTES,
           )
           self.stats.draw_calls = self.stats.draw_calls + 1
         } else {
@@ -3219,43 +3219,43 @@ fn Renderer3D::render_frame(
           self.skin_pipe,
           0,
           self.frame_ubo,
-          offset=slot * FRAME_SLOT_BYTES,
-          size=FRAME_BYTES,
+          slot * FRAME_SLOT_BYTES,
+          FRAME_BYTES,
         )
         pass.bind_storage(
           self.skin_pipe,
           0,
           self.object_ring.buffer(),
-          offset=object_offset,
-          size=bind_objects_bytes(object_count),
+          object_offset,
+          bind_objects_bytes(object_count),
         )
         pass.bind_storage(
           self.skin_pipe,
           1,
           self.material_ssbo,
-          offset=0,
-          size=self.desc.max_materials * MATERIAL_BYTES,
+          0,
+          self.desc.max_materials * MATERIAL_BYTES,
         )
         pass.bind_storage(
           self.skin_pipe,
           2,
           self.light_ring.buffer(),
-          offset=light_offset,
-          size=bind_lights_bytes(light_count),
+          light_offset,
+          bind_lights_bytes(light_count),
         )
         pass.bind_storage(
           self.skin_pipe,
           3,
           self.bone_ssbo,
-          offset=0,
-          size=bind_bones_bytes(self.bone_cursor),
+          0,
+          bind_bones_bytes(self.bone_cursor),
         )
         pass.bind_storage(
           self.skin_pipe,
           4,
           self.shadow_tiles_ssbo,
-          offset=0,
-          size=bind_shadow_tiles_bytes(shadow_tiles.length()),
+          0,
+          bind_shadow_tiles_bytes(shadow_tiles.length()),
         )
         pass.bind_texture(self.skin_pipe, 0, self.shadow_atlas, self.shadow_sampler)
         pass.bind_texture(self.skin_pipe, 1, self.shadow_atlas, self.shadow_sampler)
@@ -3283,36 +3283,36 @@ fn Renderer3D::render_frame(
           self.morph_pipe,
           0,
           self.frame_ubo,
-          offset=slot * FRAME_SLOT_BYTES,
-          size=FRAME_BYTES,
+          slot * FRAME_SLOT_BYTES,
+          FRAME_BYTES,
         )
         pass.bind_storage(
           self.morph_pipe,
           0,
           self.object_ring.buffer(),
-          offset=object_offset,
-          size=bind_objects_bytes(object_count),
+          object_offset,
+          bind_objects_bytes(object_count),
         )
         pass.bind_storage(
           self.morph_pipe,
           1,
           self.material_ssbo,
-          offset=0,
-          size=self.desc.max_materials * MATERIAL_BYTES,
+          0,
+          self.desc.max_materials * MATERIAL_BYTES,
         )
         pass.bind_storage(
           self.morph_pipe,
           2,
           self.light_ring.buffer(),
-          offset=light_offset,
-          size=bind_lights_bytes(light_count),
+          light_offset,
+          bind_lights_bytes(light_count),
         )
         pass.bind_storage(
           self.morph_pipe,
           3,
           self.shadow_tiles_ssbo,
-          offset=0,
-          size=bind_shadow_tiles_bytes(shadow_tiles.length()),
+          0,
+          bind_shadow_tiles_bytes(shadow_tiles.length()),
         )
         pass.bind_texture(self.morph_pipe, 0, self.shadow_atlas, self.shadow_sampler)
         pass.bind_texture(self.morph_pipe, 1, self.shadow_atlas, self.shadow_sampler)
@@ -3325,7 +3325,7 @@ fn Renderer3D::render_frame(
             b.morph_w1,
             (0.0 : Float),
             (0.0 : Float),
-          ])
+          ], 0)
           let mesh = self.meshes[b.mesh]
           pass.draw_indexed_full(
             mesh.index_count(),
@@ -3361,36 +3361,36 @@ fn Renderer3D::render_frame(
           self.pbr_blend_pipe,
           0,
           self.frame_ubo,
-          offset=slot * FRAME_SLOT_BYTES,
-          size=FRAME_BYTES,
+          slot * FRAME_SLOT_BYTES,
+          FRAME_BYTES,
         )
         pass.bind_storage(
           self.pbr_blend_pipe,
           0,
           self.object_ring.buffer(),
-          offset=object_offset,
-          size=bind_objects_bytes(object_count),
+          object_offset,
+          bind_objects_bytes(object_count),
         )
         pass.bind_storage(
           self.pbr_blend_pipe,
           1,
           self.material_ssbo,
-          offset=0,
-          size=self.desc.max_materials * MATERIAL_BYTES,
+          0,
+          self.desc.max_materials * MATERIAL_BYTES,
         )
         pass.bind_storage(
           self.pbr_blend_pipe,
           2,
           self.light_ring.buffer(),
-          offset=light_offset,
-          size=bind_lights_bytes(light_count),
+          light_offset,
+          bind_lights_bytes(light_count),
         )
         pass.bind_storage(
           self.pbr_blend_pipe,
           3,
           self.shadow_tiles_ssbo,
-          offset=0,
-          size=bind_shadow_tiles_bytes(shadow_tiles.length()),
+          0,
+          bind_shadow_tiles_bytes(shadow_tiles.length()),
         )
         pass.bind_texture(self.pbr_blend_pipe, 0, self.shadow_atlas, self.shadow_sampler)
         pass.bind_texture(self.pbr_blend_pipe, 1, self.shadow_atlas, self.shadow_sampler)
@@ -3417,16 +3417,15 @@ fn Renderer3D::render_frame(
         self.line_pipe,
         0,
         self.frame_ubo,
-        offset=slot * FRAME_SLOT_BYTES,
-        size=FRAME_BYTES,
+        slot * FRAME_SLOT_BYTES,
+        FRAME_BYTES,
       )
       if line_verts > 0 {
         // Debug segments are already in world space.
         pass.push_constants_floats(
           self.line_pipe,
-          line_push_constants(@tmath.Mat4::identity().to_cols_array(), @tmath.Vec3::one()),
-        )
-        pass.bind_vertex(0, self.line_vbuf)
+          line_push_constants(@tmath.Mat4::identity().to_cols_array(), @tmath.Vec3::one()), 0)
+        pass.bind_vertex(0, self.line_vbuf, 0)
         pass.draw(line_verts, 1)
         self.stats.draw_calls = self.stats.draw_calls + 1
         self.stats.line_segments = self.stats.line_segments + line_verts / 2
@@ -3443,9 +3442,8 @@ fn Renderer3D::render_frame(
               line_push_constants(
                 scene.world_transform(node).to_mat4_array(),
                 inst.material.color,
-              ),
-            )
-            pass.bind_vertex(0, set.buffer)
+              ), 0)
+            pass.bind_vertex(0, set.buffer, 0)
             pass.draw(set.vertex_count, 1)
             self.stats.draw_calls = self.stats.draw_calls + 1
             self.stats.line_segments = self.stats.line_segments + set.segment_count
@@ -3461,24 +3459,24 @@ fn Renderer3D::render_frame(
   // Transmission pass: the opaque color was copied out, so this pass can
   // sample it while drawing the transmissive meshes into the same HDR target.
   if transmission_batches.length() > 0 {
-    cmd.blit_texture(resolved, targets.scene_copy, filter=@tycho.Filter::Nearest)
+    cmd.blit_texture(resolved, targets.scene_copy, @rhi.Filter::Nearest)
     cmd.render_pass(
       [
-        @tycho.RenderTargetDesc::new(
-          targets.hdr,
-          load_op=@tycho.LoadOp::Load,
+        @rhi.RenderTargetDesc::new(
+          targets.hdr.id(),
+          load_op=@rhi.LoadOp::Load,
           store_op=if targets.hdr_resolve is Some(_) {
-            @tycho.StoreOp::DontCare
+            @rhi.StoreOp::DontCare
           } else {
-            @tycho.StoreOp::Store
+            @rhi.StoreOp::Store
           },
-          resolve_texture?=targets.hdr_resolve,
+          resolve_texture?=texture_id(targets.hdr_resolve),
         ),
       ],
-      depth=@tycho.DepthTargetDesc::new(
-        targets.depth,
-        load_op=@tycho.LoadOp::Load,
-        store_op=@tycho.StoreOp::DontCare,
+      depth=@rhi.DepthTargetDesc::new(
+        targets.depth.id(),
+        load_op=@rhi.LoadOp::Load,
+        store_op=@rhi.StoreOp::DontCare,
         clear_depth=0.0,
       ),
       fn(pass) {
@@ -3490,36 +3488,36 @@ fn Renderer3D::render_frame(
           self.pbr_transmission_pipe,
           0,
           self.frame_ubo,
-          offset=slot * FRAME_SLOT_BYTES,
-          size=FRAME_BYTES,
+          slot * FRAME_SLOT_BYTES,
+          FRAME_BYTES,
         )
         pass.bind_storage(
           self.pbr_transmission_pipe,
           0,
           self.object_ring.buffer(),
-          offset=object_offset,
-          size=bind_objects_bytes(object_count),
+          object_offset,
+          bind_objects_bytes(object_count),
         )
         pass.bind_storage(
           self.pbr_transmission_pipe,
           1,
           self.material_ssbo,
-          offset=0,
-          size=self.desc.max_materials * MATERIAL_BYTES,
+          0,
+          self.desc.max_materials * MATERIAL_BYTES,
         )
         pass.bind_storage(
           self.pbr_transmission_pipe,
           2,
           self.light_ring.buffer(),
-          offset=light_offset,
-          size=bind_lights_bytes(light_count),
+          light_offset,
+          bind_lights_bytes(light_count),
         )
         pass.bind_storage(
           self.pbr_transmission_pipe,
           3,
           self.shadow_tiles_ssbo,
-          offset=0,
-          size=bind_shadow_tiles_bytes(shadow_tiles.length()),
+          0,
+          bind_shadow_tiles_bytes(shadow_tiles.length()),
         )
         pass.bind_texture(
           self.pbr_transmission_pipe,
@@ -3594,7 +3592,7 @@ fn Renderer3D::render_frame(
             0.0,
           ),
         )
-        self.taa_ubo.upload_floats(self.taa_writer.buffer(), count=TAA_FLOATS)
+        self.taa_ubo.upload_floats(self.taa_writer.buffer(), TAA_FLOATS, -1)
         cmd.transition_for_sampling(targets.depth)
         if !self.taa_valid {
           // The history target was never written; move it out of UNDEFINED so
@@ -3603,11 +3601,11 @@ fn Renderer3D::render_frame(
         }
         cmd.render_pass(
           [
-            @tycho.RenderTargetDesc::new(
-              write,
-              load_op=@tycho.LoadOp::Clear,
-              store_op=@tycho.StoreOp::Store,
-              clear_color=@tycho.ClearColor::black(),
+            @rhi.RenderTargetDesc::new(
+              write.id(),
+              load_op=@rhi.LoadOp::Clear,
+              store_op=@rhi.StoreOp::Store,
+              clear_color=@rhi.ClearColor::black(),
             ),
           ],
           fn(pass) {
@@ -3618,8 +3616,8 @@ fn Renderer3D::render_frame(
               self.taa_pipe,
               0,
               self.taa_ubo,
-              offset=0,
-              size=TAA_BYTES,
+              0,
+              TAA_BYTES,
             )
             pass.bind_texture(self.taa_pipe, 0, resolved, self.taa_sampler)
             pass.bind_texture(self.taa_pipe, 1, read, self.taa_sampler)
@@ -3644,7 +3642,7 @@ fn Renderer3D::render_frame(
   // SSAO: reconstruct positions from depth, accumulate hemisphere occlusion,
   // then box-blur the noisy result. Runs before bloom so the bloom source stays
   // untouched; the tonemap pass multiplies the blurred AO into the image.
-  let mut ao_texture : @tycho.Texture? = None
+  let mut ao_texture : @rhi.Texture? = None
   if self.ssao {
     match (targets.ao_a, targets.ao_b) {
       (Some(ssao_rt), Some(blur_rt)) => {
@@ -3660,18 +3658,18 @@ fn Renderer3D::render_frame(
         self.ssao_writer.push_float(self.ssao_intensity)
         self.ssao_writer.push_float(self.ssao_bias)
         self.ssao_writer.push_float(0.0)
-        self.ssao_ubo.upload_floats(self.ssao_writer.buffer(), count=SSAO_FLOATS)
+        self.ssao_ubo.upload_floats(self.ssao_writer.buffer(), SSAO_FLOATS, -1)
         // The depth attachment is still in DEPTH_STENCIL_ATTACHMENT layout
         // after the scene pass; move it to a sampled layout before the AO
         // shader reads it.
         cmd.transition_for_sampling(targets.depth)
         cmd.render_pass(
           [
-            @tycho.RenderTargetDesc::new(
-              ssao_rt,
-              load_op=@tycho.LoadOp::Clear,
-              store_op=@tycho.StoreOp::Store,
-              clear_color=@tycho.ClearColor::rgba(1.0, 1.0, 1.0, 1.0),
+            @rhi.RenderTargetDesc::new(
+              ssao_rt.id(),
+              load_op=@rhi.LoadOp::Clear,
+              store_op=@rhi.StoreOp::Store,
+              clear_color=@rhi.ClearColor::rgba(1.0, 1.0, 1.0, 1.0),
             ),
           ],
           fn(pass) {
@@ -3682,8 +3680,8 @@ fn Renderer3D::render_frame(
               self.ssao_pipe,
               0,
               self.ssao_ubo,
-              offset=0,
-              size=SSAO_BYTES,
+              0,
+              SSAO_BYTES,
             )
             pass.bind_texture(
               self.ssao_pipe,
@@ -3696,11 +3694,11 @@ fn Renderer3D::render_frame(
         )
         cmd.render_pass(
           [
-            @tycho.RenderTargetDesc::new(
-              blur_rt,
-              load_op=@tycho.LoadOp::Clear,
-              store_op=@tycho.StoreOp::Store,
-              clear_color=@tycho.ClearColor::rgba(1.0, 1.0, 1.0, 1.0),
+            @rhi.RenderTargetDesc::new(
+              blur_rt.id(),
+              load_op=@rhi.LoadOp::Clear,
+              store_op=@rhi.StoreOp::Store,
+              clear_color=@rhi.ClearColor::rgba(1.0, 1.0, 1.0, 1.0),
             ),
           ],
           fn(pass) {
@@ -3720,8 +3718,7 @@ fn Renderer3D::render_frame(
                 1.0 / f_of_int(h),
                 0.0,
                 0.0,
-              ],
-            )
+              ], 0)
             pass.draw(3, 1)
           },
         )
@@ -3738,11 +3735,11 @@ fn Renderer3D::render_frame(
     let bh = targets.bloom_a.height()
     cmd.render_pass(
       [
-        @tycho.RenderTargetDesc::new(
-          targets.bloom_a,
-          load_op=@tycho.LoadOp::Clear,
-          store_op=@tycho.StoreOp::Store,
-          clear_color=@tycho.ClearColor::black(),
+        @rhi.RenderTargetDesc::new(
+          targets.bloom_a.id(),
+          load_op=@rhi.LoadOp::Clear,
+          store_op=@rhi.StoreOp::Store,
+          clear_color=@rhi.ClearColor::black(),
         ),
       ],
   fn(pass) {
@@ -3756,11 +3753,11 @@ fn Renderer3D::render_frame(
 )
     cmd.render_pass(
       [
-        @tycho.RenderTargetDesc::new(
-          targets.bloom_b,
-          load_op=@tycho.LoadOp::Clear,
-          store_op=@tycho.StoreOp::Store,
-          clear_color=@tycho.ClearColor::black(),
+        @rhi.RenderTargetDesc::new(
+          targets.bloom_b.id(),
+          load_op=@rhi.LoadOp::Clear,
+          store_op=@rhi.StoreOp::Store,
+          clear_color=@rhi.ClearColor::black(),
         ),
       ],
   fn(pass) {
@@ -3770,19 +3767,18 @@ fn Renderer3D::render_frame(
       pass.bind_texture(self.bloom_blur_pipe, 0, targets.bloom_a, self.linear_sampler)
       pass.push_constants_floats(
         self.bloom_blur_pipe,
-        [1.0 / f_of_int(bw), (0.0 : Float), (0.0 : Float), (0.0 : Float)],
-      )
+        [1.0 / f_of_int(bw), (0.0 : Float), (0.0 : Float), (0.0 : Float)], 0)
       pass.draw(3, 1)
     
   },
 )
     cmd.render_pass(
       [
-        @tycho.RenderTargetDesc::new(
-          targets.bloom_a,
-          load_op=@tycho.LoadOp::Clear,
-          store_op=@tycho.StoreOp::Store,
-          clear_color=@tycho.ClearColor::black(),
+        @rhi.RenderTargetDesc::new(
+          targets.bloom_a.id(),
+          load_op=@rhi.LoadOp::Clear,
+          store_op=@rhi.StoreOp::Store,
+          clear_color=@rhi.ClearColor::black(),
         ),
       ],
   fn(pass) {
@@ -3792,8 +3788,7 @@ fn Renderer3D::render_frame(
       pass.bind_texture(self.bloom_blur_pipe, 0, targets.bloom_b, self.linear_sampler)
       pass.push_constants_floats(
         self.bloom_blur_pipe,
-        [(0.0 : Float), 1.0 / f_of_int(bh), (0.0 : Float), (0.0 : Float)],
-      )
+        [(0.0 : Float), 1.0 / f_of_int(bh), (0.0 : Float), (0.0 : Float)], 0)
       pass.draw(3, 1)
     
   },
@@ -3803,8 +3798,8 @@ fn Renderer3D::render_frame(
 
   // Tonemap into the caller's target.
   let tm_pipe = match final_format {
-    @tycho.TextureFormat::RGBA8Srgb => self.tonemap_srgb_pipe
-    @tycho.TextureFormat::RGBA8 => self.tonemap_linear_pipe
+    @rhi.TextureFormat::RGBA8Srgb => self.tonemap_srgb_pipe
+    @rhi.TextureFormat::RGBA8 => self.tonemap_linear_pipe
     _ => {
       raise Render3DError::Unsupported("Renderer3D: unsupported dst target format")
       self.tonemap_linear_pipe
@@ -3812,11 +3807,11 @@ fn Renderer3D::render_frame(
   }
   cmd.render_pass(
     [
-      @tycho.RenderTargetDesc::new(
-        dst,
-        load_op=@tycho.LoadOp::Clear,
-        store_op=@tycho.StoreOp::Store,
-        clear_color=@tycho.ClearColor::black(),
+      @rhi.RenderTargetDesc::new(
+        dst.id(),
+        load_op=@rhi.LoadOp::Clear,
+        store_op=@rhi.StoreOp::Store,
+        clear_color=@rhi.ClearColor::black(),
       ),
     ],
   fn(pass) {
@@ -3841,7 +3836,7 @@ fn Renderer3D::render_frame(
 ///|
 pub fn Renderer3D::render_swapchain(
   self : Renderer3D,
-  sc : @tycho.Swapchain,
+  sc : @rhi.Swapchain,
   scene : Scene,
   camera : CameraId,
 ) -> Unit raise {
@@ -3856,8 +3851,8 @@ pub fn Renderer3D::render_swapchain(
 /// before the caller presents with `Swapchain::end_frame`.
 pub fn Renderer3D::render_swapchain_into(
   self : Renderer3D,
-  cmd : @tycho.CommandBuffer,
-  sc : @tycho.Swapchain,
+  cmd : @rhi.CommandBuffer,
+  sc : @rhi.Swapchain,
   scene : Scene,
   camera : CameraId,
 ) -> Unit raise {
@@ -3865,14 +3860,14 @@ pub fn Renderer3D::render_swapchain_into(
   let h = sc.height()
   let slot = cmd.frame_slot()
   let out = self.ensure_present(w, h)
-  self.render_frame(cmd, scene, camera.node(), w, h, out, @tycho.TextureFormat::RGBA8Srgb, slot)
+  self.render_frame(cmd, scene, camera.node(), w, h, out, @rhi.TextureFormat::RGBA8Srgb, slot)
   cmd.blit_to_swapchain(out, sc)
 }
 
 ///|
 pub fn Renderer3D::render_offscreen(
   self : Renderer3D,
-  target : @tycho.Texture,
+  target : @rhi.Texture,
   scene : Scene,
   camera : CameraId,
 ) -> Unit raise {
@@ -3946,7 +3941,7 @@ pub fn Renderer3D::clear_debug_lines(self : Renderer3D) -> Unit {
 
 ///|
 /// The baked split-sum BRDF LUT (RG16F), exposed for diagnostics and tests.
-pub fn Renderer3D::brdf_lut(self : Renderer3D) -> @tycho.Texture {
+pub fn Renderer3D::brdf_lut(self : Renderer3D) -> @rhi.Texture {
   self.brdf_lut
 }
 
@@ -4421,4 +4416,22 @@ pub fn Renderer3D::create_pbr_node(
 ) -> NodeId raise {
   let mat = self.create_material(desc)
   self.create_mesh_node(scene, mesh, mat, transform~, name~, parent?=parent)
+}
+
+///|
+// Descriptors carry handle ids (`UInt64`), not handles: `rhi/types` cannot
+// depend on the handle types, so the core resolves ids at the call boundary.
+// These two helpers are the conversion, kept in one place per package.
+fn heap_id(h : @rhi.BindlessHeap?) -> UInt64? {
+  match h {
+    Some(x) => Some(x.id())
+    None => None
+  }
+}
+
+fn texture_id(t : @rhi.Texture?) -> UInt64? {
+  match t {
+    Some(x) => Some(x.id())
+    None => None
+  }
 }

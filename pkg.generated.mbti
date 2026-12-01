@@ -2,10 +2,11 @@
 package "laplaceliu/tycho_3d"
 
 import {
-  "laplaceliu/tycho",
+  "laplaceliu/tycho/plat",
+  "laplaceliu/tycho/rhi",
+  "laplaceliu/tycho/rhi/types",
   "laplaceliu/tycho_geometry",
   "laplaceliu/tycho_math",
-  "laplaceliu/tycho_window",
   "moonbitlang/core/debug",
 }
 
@@ -40,11 +41,11 @@ pub fn custom_flat_shader_spv() -> (FixedArray[UInt32], FixedArray[UInt32])
 
 pub fn decode_hdr(Bytes) -> HdrImage?
 
-pub fn default_environment_cubemap(@tycho.Device) -> @tycho.Texture raise
+pub fn default_environment_cubemap(@rhi.Device) -> @rhi.Texture raise
 
 pub fn encode_hdr(HdrImage, rle? : Bool) -> Bytes
 
-pub fn equirect_environment_cubemap(@tycho.Device, HdrImage, size? : Int32, samples? : Int32) -> @tycho.Texture raise
+pub fn equirect_environment_cubemap(@rhi.Device, HdrImage, size? : Int32, samples? : Int32) -> @rhi.Texture raise
 
 pub fn equirect_uv(@tycho_math.Vec3) -> (Float, Float)
 
@@ -78,7 +79,7 @@ pub fn mesh_skinned_vertex_floats(@tycho_geometry.MeshData) -> FixedArray[Float]
 
 pub fn mesh_vertex_floats(@tycho_geometry.MeshData) -> FixedArray[Float]
 
-pub fn procedural_environment_cubemap(@tycho.Device, @tycho_math.Vec3, size? : Int32, samples? : Int32) -> @tycho.Texture raise
+pub fn procedural_environment_cubemap(@rhi.Device, @tycho_math.Vec3, size? : Int32, samples? : Int32) -> @rhi.Texture raise
 
 pub fn ray_lines_hit(@tycho_math.Ray, @tycho_geometry.LineData, @tycho_math.Affine3, Float) -> MeshHit?
 
@@ -229,7 +230,7 @@ pub(all) struct DirectionalLight {
 pub struct FlyCamera {
   // private fields
 }
-pub fn FlyCamera::apply(Self, @tycho_window.Event) -> Bool
+pub fn FlyCamera::apply(Self, @plat.Event) -> Bool
 pub fn FlyCamera::new(position? : @tycho_math.Vec3, yaw? : Float, pitch? : Float) -> Self
 pub fn FlyCamera::pitch(Self) -> Float
 pub fn FlyCamera::position(Self) -> @tycho_math.Vec3
@@ -430,7 +431,7 @@ pub(all) enum NodePayload {
 pub struct OrbitCamera {
   // private fields
 }
-pub fn OrbitCamera::apply(Self, @tycho_window.Event) -> Bool
+pub fn OrbitCamera::apply(Self, @plat.Event) -> Bool
 pub fn OrbitCamera::distance(Self) -> Float
 pub fn OrbitCamera::new(target? : @tycho_math.Vec3, distance? : Float, yaw? : Float, pitch? : Float) -> Self
 pub fn OrbitCamera::pitch(Self) -> Float
@@ -514,11 +515,11 @@ pub fn Renderer3D::add_debug_line(Self, @tycho_math.Vec3, @tycho_math.Vec3, @tyc
 pub fn Renderer3D::add_grid(Self, Scene, size? : Float, divisions? : Int32, color? : @tycho_math.Vec4, parent? : NodeId, name? : String) -> NodeId raise
 pub fn Renderer3D::add_lines(Self, Scene, @tycho_geometry.LineData, color? : @tycho_math.Vec4, transform? : @tycho_math.Transform, parent? : NodeId, name? : String) -> NodeId raise
 pub fn Renderer3D::background(Self) -> @tycho_math.Vec4?
-pub fn Renderer3D::brdf_lut(Self) -> @tycho.Texture
+pub fn Renderer3D::brdf_lut(Self) -> @rhi.Texture
 pub fn Renderer3D::clear_background(Self) -> Unit
 pub fn Renderer3D::clear_debug_lines(Self) -> Unit
 pub fn Renderer3D::clear_fog(Self) -> Unit
-pub fn Renderer3D::create_custom_shader(Self, FixedArray[UInt32], FixedArray[UInt32], Int32, texture_slots? : Int32, blend? : Bool, depth_write? : Bool, cull_mode? : @tycho.CullMode, depth_test? : Bool) -> CustomShader raise
+pub fn Renderer3D::create_custom_shader(Self, FixedArray[UInt32], FixedArray[UInt32], Int32, texture_slots? : Int32, blend? : Bool, depth_write? : Bool, cull_mode? : @types.CullMode, depth_test? : Bool) -> CustomShader raise
 pub fn Renderer3D::create_line_node(Self, Scene, LineHandle, material? : LineMaterial, transform? : @tycho_math.Transform, name? : String, parent? : NodeId) -> NodeId
 pub fn Renderer3D::create_lod_instance(Self, Scene, LodHandle, MaterialHandle, transform? : @tycho_math.Transform, name? : String, parent? : NodeId) -> NodeId raise
 pub fn Renderer3D::create_lod_node(Self, Scene, Array[MeshHandle], Array[Float], MaterialHandle, transform? : @tycho_math.Transform, name? : String, parent? : NodeId) -> NodeId raise
@@ -539,19 +540,19 @@ pub fn Renderer3D::material(Self, MaterialHandle) -> MaterialDesc?
 pub fn Renderer3D::material_count(Self) -> Int32
 pub fn Renderer3D::mesh_bounds(Self, MeshHandle) -> @tycho_math.Aabb3?
 pub fn Renderer3D::mesh_count(Self) -> Int32
-pub fn Renderer3D::new(@tycho.Device, desc? : RendererDesc) -> Self raise
+pub fn Renderer3D::new(@rhi.Device, desc? : RendererDesc) -> Self raise
 pub fn Renderer3D::pick(Self, Scene, NodeId, Float, Float, layer_mask? : UInt32) -> PickHit?
 pub fn Renderer3D::pick_pixels(Self, Scene, CameraId, Float, Float, Float, Float, layer_mask? : UInt32) -> PickHit?
 pub fn Renderer3D::ray_shadows_supported(Self) -> Bool
 pub fn Renderer3D::release_node(Self, NodeId) -> Unit
-pub fn Renderer3D::render_offscreen(Self, @tycho.Texture, Scene, CameraId) -> Unit raise
-pub fn Renderer3D::render_swapchain(Self, @tycho.Swapchain, Scene, CameraId) -> Unit raise
-pub fn Renderer3D::render_swapchain_into(Self, @tycho.CommandBuffer, @tycho.Swapchain, Scene, CameraId) -> Unit raise
+pub fn Renderer3D::render_offscreen(Self, @rhi.Texture, Scene, CameraId) -> Unit raise
+pub fn Renderer3D::render_swapchain(Self, @rhi.Swapchain, Scene, CameraId) -> Unit raise
+pub fn Renderer3D::render_swapchain_into(Self, @rhi.CommandBuffer, @rhi.Swapchain, Scene, CameraId) -> Unit raise
 pub fn Renderer3D::reset_taa(Self) -> Unit
 pub fn Renderer3D::set_background(Self, @tycho_math.Vec4) -> Unit
-pub fn Renderer3D::set_custom_texture(Self, CustomShader, Int32, @tycho.Texture?, sampler? : @tycho.Sampler) -> Unit raise
+pub fn Renderer3D::set_custom_texture(Self, CustomShader, Int32, @rhi.Texture?, sampler? : @rhi.Sampler) -> Unit raise
 pub fn Renderer3D::set_custom_uniforms(Self, CustomShader, FixedArray[Float]) -> Unit raise
-pub fn Renderer3D::set_environment(Self, @tycho.Texture, @tycho_math.Vec3, intensity? : Float) -> Unit
+pub fn Renderer3D::set_environment(Self, @rhi.Texture, @tycho_math.Vec3, intensity? : Float) -> Unit
 pub fn Renderer3D::set_fog(Self, Fog) -> Unit
 pub fn Renderer3D::set_morph_weights(Self, NodeId, Array[Float]) -> Unit raise
 pub fn Renderer3D::set_procedural_environment(Self, @tycho_math.Vec3, size? : Int32, samples? : Int32) -> Unit raise

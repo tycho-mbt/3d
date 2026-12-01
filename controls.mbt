@@ -1,6 +1,6 @@
 // Pointer/keyboard camera controllers.
 //
-// Both consume `@tycho.Event` and produce a `Transform` for a camera node, so
+// Both consume `@plat.Event` and produce a `Transform` for a camera node, so
 // applications do not reimplement orbit/fly input math (M1 requirement).
 //
 // Orbit convention: `pitch > 0` places the camera above the target; `yaw`
@@ -127,10 +127,10 @@ pub fn OrbitCamera::transform(self : OrbitCamera) -> @tmath.Transform {
 
 ///|
 /// Returns true when the event changed the orbit state.
-pub fn OrbitCamera::apply(self : OrbitCamera, ev : @tycho.Event) -> Bool {
+pub fn OrbitCamera::apply(self : OrbitCamera, ev : @plat.Event) -> Bool {
   match ev {
-    @tycho.Event::MouseDown(btn, mx, my) =>
-      if btn == @tycho.MouseButton::Left || btn == @tycho.MouseButton::Right {
+    @plat.Event::MouseDown(btn, mx, my) =>
+      if btn == @plat.MouseButton::Left || btn == @plat.MouseButton::Right {
         self.dragging = true
         self.last_x = mx
         self.last_y = my
@@ -138,14 +138,14 @@ pub fn OrbitCamera::apply(self : OrbitCamera, ev : @tycho.Event) -> Bool {
       } else {
         false
       }
-    @tycho.Event::MouseUp(btn, _, _) =>
-      if btn == @tycho.MouseButton::Left || btn == @tycho.MouseButton::Right {
+    @plat.Event::MouseUp(btn, _, _) =>
+      if btn == @plat.MouseButton::Left || btn == @plat.MouseButton::Right {
         self.dragging = false
         true
       } else {
         false
       }
-    @tycho.Event::MouseMove(mx, my) =>
+    @plat.Event::MouseMove(mx, my) =>
       if self.dragging {
         self.yaw = self.yaw - f_of_int(mx - self.last_x) * self.rotate_speed
         self.pitch = clamp_pitch(
@@ -157,7 +157,7 @@ pub fn OrbitCamera::apply(self : OrbitCamera, ev : @tycho.Event) -> Bool {
       } else {
         false
       }
-    @tycho.Event::MouseScroll(_, dy) => {
+    @plat.Event::MouseScroll(_, dy) => {
       let factor : Float = 1.0 - f_of_int(dy) * self.zoom_step
       self.set_distance(self.distance * factor)
       true
@@ -223,47 +223,47 @@ pub fn FlyCamera::transform(self : FlyCamera) -> @tmath.Transform {
 
 ///|
 /// Returns true when the event changed the fly state.
-pub fn FlyCamera::apply(self : FlyCamera, ev : @tycho.Event) -> Bool {
+pub fn FlyCamera::apply(self : FlyCamera, ev : @plat.Event) -> Bool {
   match ev {
-    @tycho.Event::KeyDown(k, _) => {
+    @plat.Event::KeyDown(k, _) => {
       let rot = self.rotation()
       let step = self.speed
-      if k == @tycho.KeyCode::W {
+      if k == @plat.KeyCode::W {
         self.position = self.position + rot.mul_vec3(@tmath.Vec3::neg_z()).scale(step)
         true
-      } else if k == @tycho.KeyCode::S {
+      } else if k == @plat.KeyCode::S {
         self.position = self.position - rot.mul_vec3(@tmath.Vec3::neg_z()).scale(step)
         true
-      } else if k == @tycho.KeyCode::A {
+      } else if k == @plat.KeyCode::A {
         self.position = self.position - rot.mul_vec3(@tmath.Vec3::unit_x()).scale(step)
         true
-      } else if k == @tycho.KeyCode::D {
+      } else if k == @plat.KeyCode::D {
         self.position = self.position + rot.mul_vec3(@tmath.Vec3::unit_x()).scale(step)
         true
-      } else if k == @tycho.KeyCode::E {
+      } else if k == @plat.KeyCode::E {
         self.position = self.position + @tmath.Vec3::unit_y().scale(step)
         true
-      } else if k == @tycho.KeyCode::Q {
+      } else if k == @plat.KeyCode::Q {
         self.position = self.position - @tmath.Vec3::unit_y().scale(step)
         true
-      } else if k == @tycho.KeyCode::Left {
+      } else if k == @plat.KeyCode::Left {
         self.yaw = self.yaw - 0.06
         true
-      } else if k == @tycho.KeyCode::Right {
+      } else if k == @plat.KeyCode::Right {
         self.yaw = self.yaw + 0.06
         true
-      } else if k == @tycho.KeyCode::Up {
+      } else if k == @plat.KeyCode::Up {
         self.pitch = clamp_pitch(self.pitch + 0.05)
         true
-      } else if k == @tycho.KeyCode::Down {
+      } else if k == @plat.KeyCode::Down {
         self.pitch = clamp_pitch(self.pitch - 0.05)
         true
       } else {
         false
       }
     }
-    @tycho.Event::MouseDown(btn, mx, my) =>
-      if btn == @tycho.MouseButton::Left || btn == @tycho.MouseButton::Right {
+    @plat.Event::MouseDown(btn, mx, my) =>
+      if btn == @plat.MouseButton::Left || btn == @plat.MouseButton::Right {
         self.dragging = true
         self.last_x = mx
         self.last_y = my
@@ -271,14 +271,14 @@ pub fn FlyCamera::apply(self : FlyCamera, ev : @tycho.Event) -> Bool {
       } else {
         false
       }
-    @tycho.Event::MouseUp(btn, _, _) =>
-      if btn == @tycho.MouseButton::Left || btn == @tycho.MouseButton::Right {
+    @plat.Event::MouseUp(btn, _, _) =>
+      if btn == @plat.MouseButton::Left || btn == @plat.MouseButton::Right {
         self.dragging = false
         true
       } else {
         false
       }
-    @tycho.Event::MouseMove(mx, my) =>
+    @plat.Event::MouseMove(mx, my) =>
       if self.dragging {
         self.yaw = self.yaw + f_of_int(mx - self.last_x) * self.rotate_speed
         self.pitch = clamp_pitch(

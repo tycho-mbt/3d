@@ -207,25 +207,25 @@ fn equirect_faces_linear(img : HdrImage, size : Int) -> Array[FixedArray[Float]]
 /// GGX-prefilter linear faces into an RGBA16F cubemap mip chain. Mip 0 is the
 /// sharp source; each later mip integrates more roughness samples on the GPU.
 fn prefilter_cubemap(
-  dev : @tycho.Device,
+  dev : @rhi.Device,
   base_faces : Array[FixedArray[Float]],
   s : Int,
   samples : Int,
-) -> @tycho.Texture raise {
+) -> @rhi.Texture raise {
   let sample_count = if samples < 8 { 8 } else { samples }
-  let fmt = @tycho.TextureFormat::RGBA16F
+  let fmt = @rhi.TextureFormat::RGBA16F
   let base_bytes = encode_faces(base_faces, s)
   let src = dev.create_cubemap(s, fmt, base_bytes)
   let src_sampler = dev.create_sampler_desc(
-    @tycho.SamplerDesc::new(
-      mag=@tycho.Filter::Linear,
-      min=@tycho.Filter::Linear,
-      mipmap=@tycho.Filter::Linear,
-      address=@tycho.AddressMode::ClampToEdge,
+    @rhi.SamplerDesc::new(
+      mag=@rhi.Filter::Linear,
+      min=@rhi.Filter::Linear,
+      mipmap=@rhi.Filter::Linear,
+      address=@rhi.AddressMode::ClampToEdge,
     ),
   )
   let pipe = dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       spv_prefilter_vert,
       spv_prefilter_frag,
       color_format=fmt,
@@ -235,18 +235,17 @@ fn prefilter_cubemap(
   let levels : Array[Array[Bytes]] = [base_bytes]
   for m = 1; m < mips; m = m + 1 {
     let ms = if s >> m < 1 { 1 } else { s >> m }
-    let rt = dev.create_render_target(6 * ms, ms, fmt)
+    let rt = dev.create_render_target(6 * ms, ms, fmt, @rhi.SampleCount::X1)
     let cmd = dev.begin_commands()
     cmd.begin_render_pass(
       [
-        @tycho.RenderTargetDesc::new(
-          rt,
-          load_op=@tycho.LoadOp::Clear,
-          store_op=@tycho.StoreOp::Store,
-          clear_color=@tycho.ClearColor::black(),
+        @rhi.RenderTargetDesc::new(
+          rt.id(),
+          load_op=@rhi.LoadOp::Clear,
+          store_op=@rhi.StoreOp::Store,
+          clear_color=@rhi.ClearColor::black(),
         ),
-      ],
-    )
+      ], @rhi.DepthTargetDesc::new(0))
     cmd.bind_pipeline(pipe)
     cmd.bind_texture(pipe, 0, src, src_sampler)
     let roughness = env_f_of_int(m) / env_f_of_int(mips - 1)
@@ -260,8 +259,7 @@ fn prefilter_cubemap(
           roughness,
           env_f_of_int(sample_count),
           env_f_of_int(ms),
-        ],
-      )
+        ], 0)
       cmd.draw(3, 1)
     }
     cmd.end_render_pass()
@@ -281,11 +279,11 @@ fn prefilter_cubemap(
 /// `size` is the base face resolution (256 by default); `samples` is the GGX
 /// integration sample count per texel per mip (128 by default).
 pub fn procedural_environment_cubemap(
-  dev : @tycho.Device,
+  dev : @rhi.Device,
   sun_dir : @tmath.Vec3,
   size? : Int = 256,
   samples? : Int = 128,
-) -> @tycho.Texture raise {
+) -> @rhi.Texture raise {
   let s = if size < 16 { 16 } else { size }
   prefilter_cubemap(dev, make_faces_linear(sun_dir, s), s, samples)
 }
@@ -295,11 +293,11 @@ pub fn procedural_environment_cubemap(
 /// equirectangular image (see `decode_hdr`). Values above 1.0 survive, so the
 /// sun keeps its energy through the mip chain.
 pub fn equirect_environment_cubemap(
-  dev : @tycho.Device,
+  dev : @rhi.Device,
   image : HdrImage,
   size? : Int = 256,
   samples? : Int = 128,
-) -> @tycho.Texture raise {
+) -> @rhi.Texture raise {
   let s = if size < 16 { 16 } else { size }
   prefilter_cubemap(dev, equirect_faces_linear(image, s), s, samples)
 }
@@ -307,11 +305,11 @@ pub fn equirect_environment_cubemap(
 ///|
 /// A tiny dark cube used when the user never sets an environment, so the
 /// shaders always have a valid `samplerCube` binding.
-pub fn default_environment_cubemap(dev : @tycho.Device) -> @tycho.Texture raise {
+pub fn default_environment_cubemap(dev : @rhi.Device) -> @rhi.Texture raise {
   let faces : Array[Bytes] = []
   for i = 0; i < 6; i = i + 1 {
     let _ = i
     faces.push(Bytes::from_array([(8 : Byte), (10 : Byte), (16 : Byte), (255 : Byte)]))
   }
-  dev.create_cubemap(1, @tycho.TextureFormat::RGBA8, faces)
+  dev.create_cubemap(1, @rhi.TextureFormat::RGBA8, faces)
 }

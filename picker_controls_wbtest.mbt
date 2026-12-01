@@ -49,13 +49,13 @@ test "orbit camera" {
     @tmath.Vec3::new(0.0, 0.0, -1.0),
   )
   let d0 = cam.distance()
-  need(cam.apply(@tycho.Event::MouseScroll(0, 1)), "scroll handled")
+  need(cam.apply(@plat.Event::MouseScroll(0, 1)), "scroll handled")
   need(cam.distance() < d0, "scroll zooms in")
-  need(cam.apply(@tycho.Event::MouseDown(@tycho.MouseButton::Left, 10, 10)), "drag start")
-  need(cam.apply(@tycho.Event::MouseMove(30, 10)), "drag move")
+  need(cam.apply(@plat.Event::MouseDown(@plat.MouseButton::Left, 10, 10)), "drag start")
+  need(cam.apply(@plat.Event::MouseMove(30, 10)), "drag move")
   need(cam.yaw() != 0.0, "drag rotates")
-  let _ = cam.apply(@tycho.Event::MouseUp(@tycho.MouseButton::Left, 0, 0))
-  need(!cam.apply(@tycho.Event::MouseMove(60, 10)), "no rotation after release")
+  let _ = cam.apply(@plat.Event::MouseUp(@plat.MouseButton::Left, 0, 0))
+  need(!cam.apply(@plat.Event::MouseMove(60, 10)), "no rotation after release")
   cam.set_distance(0.01)
   need(close(cam.distance(), 0.5), "min distance clamp")
 }
@@ -63,11 +63,11 @@ test "orbit camera" {
 ///|
 test "fly camera" {
   let cam = FlyCamera::new()
-  need(cam.apply(@tycho.Event::KeyDown(@tycho.KeyCode::W, @tycho.Modifiers::none())), "W handled")
+  need(cam.apply(@plat.Event::KeyDown(@plat.KeyCode::W, @plat.Modifiers::none())), "W handled")
   need(cam.position().z < 0.0, "W moves forward")
   let y0 = cam.yaw()
-  let _ = cam.apply(@tycho.Event::MouseDown(@tycho.MouseButton::Left, 0, 0))
-  let _ = cam.apply(@tycho.Event::MouseMove(20, 0))
+  let _ = cam.apply(@plat.Event::MouseDown(@plat.MouseButton::Left, 0, 0))
+  let _ = cam.apply(@plat.Event::MouseMove(20, 0))
   need(cam.yaw() != y0, "drag rotates")
-  need(!cam.apply(@tycho.Event::MouseScroll(0, 1)), "scroll ignored by fly")
+  need(!cam.apply(@plat.Event::MouseScroll(0, 1)), "scroll ignored by fly")
 }

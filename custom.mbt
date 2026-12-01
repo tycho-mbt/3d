@@ -28,13 +28,13 @@ pub fn CustomShader::id(self : CustomShader) -> Int {
 
 ///|
 priv struct CustomShaderState {
-  pipe : @tycho.Pipeline
+  pipe : @rhi.Pipeline
   // Two frame slots so a upload never races the previous frame's read.
-  ubo : @tycho.Buffer
+  ubo : @rhi.Buffer
   ubo_slot_floats : Int
   ubo_slot_bytes : Int
   ubo_data : FixedArray[Float]
-  textures : Array[(@tycho.Texture, @tycho.Sampler)?]
+  textures : Array[(@rhi.Texture, @rhi.Sampler)?]
 }
 
 ///|
@@ -54,7 +54,7 @@ pub fn Renderer3D::create_custom_shader(
   texture_slots? : Int = 0,
   blend? : Bool = false,
   depth_write? : Bool = true,
-  cull_mode? : @tycho.CullMode = @tycho.CullMode::Back,
+  cull_mode? : @rhi.CullMode = @rhi.CullMode::Back,
   depth_test? : Bool = true,
 ) -> CustomShader raise {
   if uniform_floats < 0 || texture_slots < 0 {
@@ -75,48 +75,48 @@ pub fn Renderer3D::create_custom_shader(
   let raw_bytes = slot_floats * 4
   let slot_bytes = ((raw_bytes + align - 1) / align) * align
   let samples = if self.msaa {
-    @tycho.SampleCount::X4
+    @rhi.SampleCount::X4
   } else {
-    @tycho.SampleCount::X1
+    @rhi.SampleCount::X1
   }
-  let mesh_layouts : Array[@tycho.VertexBufferLayout] = [
-    @tycho.VertexBufferLayout::new(
+  let mesh_layouts : Array[@rhi.VertexBufferLayout] = [
+    @rhi.VertexBufferLayout::new(
       48,
       [
-        @tycho.VertexAttribute::new(0, @tycho.VertexFormat::Float3, 0),
-        @tycho.VertexAttribute::new(1, @tycho.VertexFormat::Float3, 12),
-        @tycho.VertexAttribute::new(2, @tycho.VertexFormat::Float2, 24),
-        @tycho.VertexAttribute::new(3, @tycho.VertexFormat::Float4, 32),
+        @rhi.VertexAttribute::new(0, @rhi.VertexFormat::Float3, 0),
+        @rhi.VertexAttribute::new(1, @rhi.VertexFormat::Float3, 12),
+        @rhi.VertexAttribute::new(2, @rhi.VertexFormat::Float2, 24),
+        @rhi.VertexAttribute::new(3, @rhi.VertexFormat::Float4, 32),
       ],
     ),
   ]
   let pipe = self.dev.create_graphics_pipeline(
-    @tycho.PipelineDesc::from_spirv(
+    @rhi.PipelineDesc::from_spirv(
       vert,
       frag,
       depth_test=depth_test,
       depth_write=depth_write,
-      depth_compare=@tycho.CompareOp::GreaterEqual,
-      depth_format=@tycho.TextureFormat::Depth32F,
+      depth_compare=@rhi.CompareOp::GreaterEqual,
+      depth_format=@rhi.TextureFormat::Depth32F,
       cull_mode=cull_mode,
-      front_face=@tycho.FrontFace::CounterClockwise,
+      front_face=@rhi.FrontFace::CounterClockwise,
       blend=blend,
       blend_mode=if blend {
-        @tycho.BlendMode::Alpha
+        @rhi.BlendMode::Alpha
       } else {
-        @tycho.BlendMode::Opaque
+        @rhi.BlendMode::Opaque
       },
-      color_format=@tycho.TextureFormat::RGBA16F,
+      color_format=@rhi.TextureFormat::RGBA16F,
       vertex_layouts=mesh_layouts,
       samples=samples,
     ),
   )
   let ubo = self.dev.create_buffer_with(
     slot_bytes * 2,
-    @tycho.BufferKind::Uniform,
-    location=@tycho.MemoryLocation::CpuToGpu,
+    @rhi.BufferKind::Uniform,
+    @rhi.MemoryLocation::CpuToGpu,
   )
-  let textures : Array[(@tycho.Texture, @tycho.Sampler)?] = []
+  let textures : Array[(@rhi.Texture, @rhi.Sampler)?] = []
   for i = 0; i < texture_slots; i = i + 1 {
     textures.push(None)
   }
@@ -164,8 +164,8 @@ pub fn Renderer3D::set_custom_texture(
   self : Renderer3D,
   shader : CustomShader,
   slot : Int,
-  texture : @tycho.Texture?,
-  sampler? : @tycho.Sampler,
+  texture : @rhi.Texture?,
+  sampler? : @rhi.Sampler,
 ) -> Unit raise {
   let id = shader.id()
   if id < 0 || id >= self.custom_shaders.length() {
@@ -212,7 +212,7 @@ fn Renderer3D::destroy_custom_shaders(self : Renderer3D) -> Unit {
 /// frame-in-flight index used for the frame UBO and the user uniform block.
 fn Renderer3D::draw_custom_batch(
   self : Renderer3D,
-  pass : @tycho.RenderPass,
+  pass : @rhi.RenderPass,
   batch : DrawBatch,
   object_offset : Int,
   object_count : Int,
@@ -233,8 +233,8 @@ fn Renderer3D::draw_custom_batch(
   try {
     cs.ubo.upload_floats(
       cs.ubo_data,
-      offset=slot * cs.ubo_slot_bytes,
-      count=cs.ubo_slot_floats,
+      slot * cs.ubo_slot_bytes,
+      cs.ubo_slot_floats,
     )
   } catch {
     _ => ()
@@ -247,22 +247,22 @@ fn Renderer3D::draw_custom_batch(
     cs.pipe,
     0,
     self.frame_ubo,
-    offset=slot * FRAME_SLOT_BYTES,
-    size=FRAME_BYTES,
+    slot * FRAME_SLOT_BYTES,
+    FRAME_BYTES,
   )
   pass.bind_storage(
     cs.pipe,
     0,
     self.object_ring.buffer(),
-    offset=object_offset,
-    size=bind_objects_bytes(object_count),
+    object_offset,
+    bind_objects_bytes(object_count),
   )
   pass.bind_uniform(
     cs.pipe,
     1,
     cs.ubo,
-    offset=slot * cs.ubo_slot_bytes,
-    size=cs.ubo_slot_bytes,
+    slot * cs.ubo_slot_bytes,
+    cs.ubo_slot_bytes,
   )
   for i = 0; i < cs.textures.length(); i = i + 1 {
     match cs.textures[i] {

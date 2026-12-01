@@ -1,7 +1,13 @@
 import {
   "laplaceliu/tycho_image" @image,
-  "laplaceliu/tycho" @tycho,
+  "laplaceliu/tycho/rhi" @rhi,
+  "laplaceliu/tycho/plat" @plat,
   "laplaceliu/tycho/pool" @pool,
   "laplaceliu/tycho_math" @tmath,
   "laplaceliu/tycho_geometry" @tgeo,
 }
+
+options(overrides: [
+  "laplaceliu/tycho/rhi/backend/native",
+  "laplaceliu/tycho/plat/backend/native",
+])
