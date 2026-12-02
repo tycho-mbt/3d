@@ -31,12 +31,23 @@ float hash12(vec2 p) {
 
 void main() {
     float d = texture(uDepth, vUV).r;
+#ifdef TYCHO_WGSL
+    vec3 world = reconstruct(vUV, max(d, 1e-6));
+    vec3 dwdx = dFdx(world);
+    vec3 dwdy = dFdy(world);
+    if (d <= 0.0) {
+        outAO = vec4(1.0);
+        return;
+    }
+    vec3 n = normalize(cross(dwdx, dwdy));
+#else
     if (d <= 0.0) {
         outAO = vec4(1.0);
         return;
     }
     vec3 world = reconstruct(vUV, d);
     vec3 n = normalize(cross(dFdx(world), dFdy(world)));
+#endif
     vec3 toEye = ubo.camPos.xyz - world;
     if (dot(n, toEye) < 0.0) {
         n = -n;
