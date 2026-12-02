@@ -3074,8 +3074,12 @@ fn Renderer3D::render_frame(
       @rhi.DepthTargetDesc::new(
         targets.depth.id(),
         load_op=@rhi.LoadOp::Clear,
-        // The transmission pass re-tests against the opaque depth buffer.
-        store_op=if transmission_batches.length() > 0 {
+        // The depth buffer is read back as a sampled texture by the transmission
+        // re-test, SSAO (depth reconstruction) and TAA (history reprojection).
+        // Any of those needs the attachment STORED; DontCare discards it on
+        // tilers/Adreno (lavapipe happens to keep it, masking the bug), which
+        // made SSAO sample an empty depth buffer and report delta=0 on device.
+        store_op=if transmission_batches.length() > 0 || self.ssao || self.taa {
           @rhi.StoreOp::Store
         } else {
           @rhi.StoreOp::DontCare
