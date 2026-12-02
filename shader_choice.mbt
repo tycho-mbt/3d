@@ -2,11 +2,19 @@
 
 ///|
 fn same_spv_3d(a : FixedArray[UInt32], b : FixedArray[UInt32]) -> Bool {
+  if physical_equal(a, b) {
+    return true
+  }
   let n = a.length()
   if n != b.length() || n == 0 {
     return false
   }
-  a[0] == b[0] && a[n / 2] == b[n / 2] && a[n - 1] == b[n - 1]
+  for i = 0; i < n; i = i + 1 {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
 }
 
 ///|
