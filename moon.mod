@@ -1,6 +1,6 @@
 name = "laplaceliu/tycho_3d"
 
-version = "0.13.2"
+version = "0.13.3"
 
 license = "Apache-2.0"
 
