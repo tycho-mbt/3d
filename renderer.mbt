@@ -633,7 +633,8 @@ fn Renderer3D::pack_material(self : Renderer3D, m : MaterialDesc) -> Unit {
 /// (A, B) per (NdotV, roughness) texel.
 fn create_brdf_lut(dev : @rhi.Device) -> @rhi.Texture raise {
   let size = BRDF_LUT_SIZE
-  let pipe = dev.create_graphics_pipeline(
+  let pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_brdf_lut_frag,
@@ -720,7 +721,8 @@ pub fn Renderer3D::new(
       ],
     ),
   ]
-  let shadow_pipe = dev.create_graphics_pipeline(
+  let shadow_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_shadow_vert,
       [],
@@ -741,7 +743,8 @@ pub fn Renderer3D::new(
   } else {
     spv_pbr_frag_nobindless
   }
-  let pbr_pipe = dev.create_graphics_pipeline(
+  let pbr_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_pbr_vert,
       pbr_frag,
@@ -765,7 +768,8 @@ pub fn Renderer3D::new(
   } else {
     spv_pbr_frag_transmission_nobindless
   }
-  let pbr_transmission_pipe = dev.create_graphics_pipeline(
+  let pbr_transmission_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_pbr_vert,
       transmission_frag,
@@ -781,7 +785,8 @@ pub fn Renderer3D::new(
       samples=samples,
     ),
   )
-  let pbr_blend_pipe = dev.create_graphics_pipeline(
+  let pbr_blend_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_pbr_vert,
       pbr_frag,
@@ -812,7 +817,8 @@ pub fn Renderer3D::new(
       ],
     ),
   ]
-  let skin_pipe = dev.create_graphics_pipeline(
+  let skin_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_pbr_skin_vert,
       pbr_frag,
@@ -828,7 +834,8 @@ pub fn Renderer3D::new(
       samples=samples,
     ),
   )
-  let skin_blend_pipe = dev.create_graphics_pipeline(
+  let skin_blend_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_pbr_skin_vert,
       pbr_frag,
@@ -859,7 +866,8 @@ pub fn Renderer3D::new(
       ],
     ),
   ]
-  let morph_pipe = dev.create_graphics_pipeline(
+  let morph_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_pbr_morph_vert,
       pbr_frag,
@@ -875,7 +883,8 @@ pub fn Renderer3D::new(
       samples=samples,
     ),
   )
-  let morph_shadow_pipe = dev.create_graphics_pipeline(
+  let morph_shadow_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_shadow_morph_vert,
       [],
@@ -890,7 +899,8 @@ pub fn Renderer3D::new(
       vertex_layouts=morph_layouts,
     ),
   )
-  let shadow_skin_pipe = dev.create_graphics_pipeline(
+  let shadow_skin_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_shadow_skin_vert,
       [],
@@ -907,7 +917,8 @@ pub fn Renderer3D::new(
   )
   let rt_pipe = if rt_supported {
     Some(
-      dev.create_graphics_pipeline(
+      create_3d_pipeline(
+    dev,
         @rhi.PipelineDesc::from_spirv(
           spv_pbr_vert,
           spv_pbr_frag_rt,
@@ -929,7 +940,8 @@ pub fn Renderer3D::new(
   }
   let rt_cull_pipe = if rt_supported && desc.gpu_culling && bindless_ok {
     Some(
-      dev.create_graphics_pipeline(
+      create_3d_pipeline(
+    dev,
         @rhi.PipelineDesc::from_spirv(
           spv_pbr_cull_vert,
           spv_pbr_frag_rt,
@@ -949,7 +961,8 @@ pub fn Renderer3D::new(
   } else {
     None
   }
-  let sky_pipe = dev.create_graphics_pipeline(
+  let sky_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_skybox_vert,
       spv_skybox_frag,
@@ -958,42 +971,48 @@ pub fn Renderer3D::new(
       samples=samples,
     ),
   )
-  let bloom_extract_pipe = dev.create_graphics_pipeline(
+  let bloom_extract_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_bloom_extract_frag,
       color_format=@rhi.TextureFormat::RGBA16F,
     ),
   )
-  let bloom_blur_pipe = dev.create_graphics_pipeline(
+  let bloom_blur_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_bloom_blur_frag,
       color_format=@rhi.TextureFormat::RGBA16F,
     ),
   )
-  let tonemap_srgb_pipe = dev.create_graphics_pipeline(
+  let tonemap_srgb_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_tonemap_frag,
       color_format=@rhi.TextureFormat::RGBA8Srgb,
     ),
   )
-  let tonemap_linear_pipe = dev.create_graphics_pipeline(
+  let tonemap_linear_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_tonemap_frag,
       color_format=@rhi.TextureFormat::RGBA8,
     ),
   )
-  let ssao_pipe = dev.create_graphics_pipeline(
+  let ssao_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_ssao_frag,
       color_format=@rhi.TextureFormat::RGBA8,
     ),
   )
-  let ssao_blur_pipe = dev.create_graphics_pipeline(
+  let ssao_blur_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_ssao_blur_frag,
@@ -1015,7 +1034,8 @@ pub fn Renderer3D::new(
     @rhi.BufferKind::Uniform,
     @rhi.MemoryLocation::CpuToGpu,
   )
-  let taa_pipe = dev.create_graphics_pipeline(
+  let taa_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_fullscreen_vert,
       spv_taa_frag,
@@ -1051,9 +1071,10 @@ pub fn Renderer3D::new(
     )
   }
   if desc.gpu_culling && bindless_ok {
-    cull_pipe = Some(dev.create_compute_pipeline_auto(spv_cull_comp))
+    cull_pipe = Some(create_3d_compute_pipeline(dev, spv_cull_comp))
     pbr_cull_pipe = Some(
-      dev.create_graphics_pipeline(
+      create_3d_pipeline(
+    dev,
         @rhi.PipelineDesc::from_spirv(
           spv_pbr_cull_vert,
           spv_pbr_frag,
@@ -1089,7 +1110,8 @@ pub fn Renderer3D::new(
       ],
     ),
   ]
-  let line_pipe = dev.create_graphics_pipeline(
+  let line_pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_lines_vert,
       spv_lines_frag,

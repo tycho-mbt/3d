@@ -90,7 +90,8 @@ pub fn Renderer3D::create_custom_shader(
       ],
     ),
   ]
-  let pipe = self.dev.create_graphics_pipeline(
+  let pipe = create_3d_pipeline(
+    self.dev,
     @rhi.PipelineDesc::from_spirv(
       vert,
       frag,

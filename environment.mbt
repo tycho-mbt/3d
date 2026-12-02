@@ -224,7 +224,8 @@ fn prefilter_cubemap(
       address=@rhi.AddressMode::ClampToEdge,
     ),
   )
-  let pipe = dev.create_graphics_pipeline(
+  let pipe = create_3d_pipeline(
+    dev,
     @rhi.PipelineDesc::from_spirv(
       spv_prefilter_vert,
       spv_prefilter_frag,
